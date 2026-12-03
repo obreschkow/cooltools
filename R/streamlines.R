@@ -32,6 +32,10 @@
 #'   }
 #' @param arrow.size Length of the arrow shaft as a fraction of
 #'   the plot diagonal, independent of the integration step size.
+#' @param arrow.type Arrowhead style passed to [shape::Arrows()]. Defaults to
+#'   a filled triangle.
+#' @param arrow.length Arrowhead length in centimetres.
+#' @param arrow.width Arrowhead width in centimetres.
 #' @param add Logical; if `FALSE` a new plot is created, otherwise streamlines are
 #'   added to the existing plot.
 #' @param nplot Maximum number of plotted vertices per integration direction
@@ -46,8 +50,17 @@
 #' @param marker.cex Size of equal-time dots, relative to the default point size.
 #' @param max.markers Maximum number of time markers per direction per path.
 #'   If exceeded, markers are truncated and a warning is issued.
+#' @param min.sep Minimum approximate separation between different displayed
+#'   streamlines, as a fraction of the physical plot diagonal. Zero disables
+#'   occupancy clipping. Earlier seeds have priority.
+#' @param min.length Minimum displayed arc length as a fraction of the physical
+#'   plot diagonal. Shorter paths are omitted.
 #' @param ... Further graphical parameters passed to [graphics::lines()] and
-#'   [graphics::arrows()]. Graphical parameters are shared by all streamlines.
+#'   [shape::Arrows()]. Graphical parameters are shared by all streamlines.
+#'
+#' @param batch.size Number of candidate seeds integrated together. With positive
+#'   min.sep, occupied seeds are skipped and integration stops at previously
+#'   accepted paths. Inf restores full integration before clipping.
 #'
 #' @details
 #' The integration uses a fixed Euler step length based on the plot diagonal,
@@ -64,6 +77,13 @@
 #' necessary, preserving its starting and final valid points. All streamlines
 #' are drawn in a single graphics call, separated by missing coordinates,
 #' unless variable widths are requested, in which case segments are drawn.
+#'
+#' Occupancy clipping precedes plotting subsampling. With finite batch.size
+#' and positive min.sep, returned integration arrays can be truncated early;
+#' skipped seeds retain only their initial coordinates. With batch.size=Inf,
+#' the full integration arrays are returned as before. Explicit arrow coordinates are not filtered.
+#' If either density-limiting argument is positive, the return list additionally
+#' contains `plotted`, `plot.last.forward` and `plot.last.backward`.
 #'
 #' If `add = FALSE`, a new plot is initialized using [plot()].
 #' Arrows are centered on the starting points or on explicitly specified
@@ -96,7 +116,10 @@
 streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
                        arrows = FALSE, arrow.size=0.004, add = FALSE,
                        nplot = 200, width.power = 0, width.range = c(0.25,4),
-                       dt = NULL, marker.cex = 0.4, max.markers = 1000, ...) {
+                       dt = NULL, marker.cex = 0.4, max.markers = 1000,
+                       min.sep = 0, min.length = 0, ...,
+                       arrow.type = "triangle", arrow.length = 0.15,
+                       arrow.width = arrow.length/2, batch.size = 32) {
 
   if (!is.function(f)) stop('"f" must be a function.')
   if (!is.numeric(xlim) || length(xlim)!=2 || any(!is.finite(xlim)) || diff(xlim)<=0)
@@ -112,6 +135,12 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
   if (!is.numeric(arrow.size) || length(arrow.size)!=1 ||
       !is.finite(arrow.size) || arrow.size<0)
     stop('"arrow.size" must be a finite non-negative scalar.')
+  if (!is.character(arrow.type) || length(arrow.type)!=1 || is.na(arrow.type))
+    stop('"arrow.type" must be a single character string.')
+  for (a in list(arrow.length,arrow.width)) {
+    if (!is.numeric(a) || length(a)!=1 || !is.finite(a) || a<=0)
+      stop('arrow.length and arrow.width must be positive finite scalars.')
+  }
   if (!is.numeric(width.power) || length(width.power)!=1 || !is.finite(width.power))
     stop('"width.power" must be a finite scalar.')
   if (!is.numeric(width.range) || length(width.range)!=2 ||
@@ -124,6 +153,13 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
   if (!is.numeric(max.markers) || length(max.markers)!=1 || !is.finite(max.markers) ||
       max.markers<1 || max.markers!=floor(max.markers))
     stop('"max.markers" must be a positive integer.')
+  for (a in list(min.sep,min.length)) {
+    if (!is.numeric(a) || length(a)!=1 || !is.finite(a) || a<0)
+      stop('min.sep and min.length must be finite non-negative scalars.')
+  }
+  if (!is.numeric(batch.size) || length(batch.size)!=1 || is.na(batch.size) ||
+      batch.size<1 || batch.size!=floor(batch.size))
+    stop("batch.size must be a positive integer or Inf.")
   timing = !is.null(dt)
   measure = timing || width.power!=0
   nsteps = as.integer(nsteps)
@@ -180,7 +216,6 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
   p[,2,1] = q[,2,1] = py
   pos = cbind(rep(px,2),rep(py,2))
   direction = rep(c(1,-1),each=np)
-  active = which(is.finite(pos[,1]) & is.finite(pos[,2]))
   last = rep(1L,2*np)
 
   if (measure) {
@@ -189,40 +224,169 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
     elapsed = numeric(2*np)
   }
 
-  for (i in seq_len(nsteps-1L)) {
-    if (!length(active)) break
-    v = velocity(pos[active,1],pos[active,2],measure)
-    if (measure) {
-      speed = v$speed
-      v = v$v
+  # Draw plot if requested
+  if (!add) plot(NULL,xlab='',ylab='',xlim=xlim,ylim=ylim)
+
+  # Set up the occupancy grid in device coordinates.
+  # Finite batches can terminate integration early.
+  visible = rep(1L,2*np)
+  retained = rep(TRUE,np)
+  if (min.sep>0 || min.length>0) {
+    usr = par('usr')
+    pin = par('pin')
+    scale = pin/c(diff(usr[1:2]),diff(usr[3:4]))/sqrt(sum(pin^2))
+    origin = usr[c(1,3)]
+    if (any(!is.finite(scale)) || any(scale==0) || any(unlist(par('xlog','ylog'))))
+      stop('Streamline density limiting requires linear plot axes.')
+    extent = pin/sqrt(sum(pin^2))
+    if (min.sep>0) {
+      cell = min.sep/2
+      dims = ceiling(extent/cell)+1
+      if (prod(dims)>2e7) stop('min.sep is too small for the occupancy grid.')
+      occupied = rep(FALSE,prod(dims))
+      offsets = expand.grid(-3:3,-3:3)
+      offsets = as.matrix(offsets)
+      # Conservative neighbourhood: includes cell quantisation and sampling error.
+      offsets = offsets[rowSums(offsets^2)<=16,,drop=FALSE]
     }
-    good = which(is.finite(v[,1]) & is.finite(v[,2]))
-    if (measure) speed = speed[good]
-    active = active[good]
-    if (!length(active)) break
-
-    nextpos = pos[active,,drop=FALSE] +
-      v[good,,drop=FALSE]*(direction[active]*d)
-    good = which(is.finite(nextpos[,1]) & is.finite(nextpos[,2]))
-    active = active[good]
-    if (!length(active)) break
-    pos[active,] = nextpos[good,,drop=FALSE]
-    last[active] = i+1L
-
-    # Store directly in the two return arrays, avoiding a third full array
-    forward = active[active<=np]
-    backward = active[active>np]
-    if (length(forward)) p[forward,,i+1L] = pos[forward,,drop=FALSE]
-    if (length(backward)) q[backward-np,,i+1L] = pos[backward,,drop=FALSE]
-    if (measure) {
-      elapsed[active] = elapsed[active]+d/speed[good]
-      if (length(forward)) tp[forward,i+1L] = elapsed[forward]
-      if (length(backward)) tq[backward-np,i+1L] = elapsed[backward]
+    transform = function(a,i,n) {
+      sweep(sweep(cbind(a[i,1,seq_len(n)],a[i,2,seq_len(n)]),2,origin,'-'),2,scale,'*')
+    }
+    # Densify only for occupancy checks, not for drawing or integration.
+    samples = function(z) {
+      if (nrow(z)<2) return(list(z=z,k=1L))
+      delta = z[-1,,drop=FALSE]-z[-nrow(z),,drop=FALSE]
+      ns = pmax(1,ceiling(sqrt(rowSums(delta^2))/(cell/2)))
+      j = rep(seq_along(ns),ns)
+      t = sequence(ns)/ns[j]
+      list(z=rbind(z[1,,drop=FALSE],z[j,,drop=FALSE]+delta[j,,drop=FALSE]*t),
+           k=c(1L,j+1L))
+    }
+    cells = function(z) {
+      ij = floor(z/cell)+1
+      inside = is.finite(ij[,1]) & is.finite(ij[,2]) &
+        ij[,1]>=1 & ij[,1]<=dims[1] & ij[,2]>=1 & ij[,2]<=dims[2]
+      list(ij=ij,inside=inside,id=ij[inside,1]+(ij[inside,2]-1)*dims[1])
+    }
+    clip = function(z) {
+      if (min.sep==0) return(nrow(z))
+      a = samples(z)
+      b = cells(a$z)
+      hit = which(b$inside)[occupied[b$id]]
+      if (!length(hit)) return(nrow(z))
+      a$k[hit[1]]-1L
+    }
+    arclength = function(z) {
+      if (nrow(z)<2) return(0)
+      sum(sqrt(rowSums((z[-1,,drop=FALSE]-z[-nrow(z),,drop=FALSE])^2)))
     }
   }
 
-  # Draw plot if requested
-  if (!add) plot(NULL,xlab='',ylab='',xlim=xlim,ylim=ylim)
+  # Test all proposed segments against the occupancy grid of earlier batches.
+  early = min.sep>0 && is.finite(batch.size)
+  if (early) {
+    to.device = function(z) sweep(sweep(z,2,origin,'-'),2,scale,'*')
+    point.hit = function(z) {
+      b = cells(z)
+      hit = rep(FALSE,nrow(z))
+      hit[b$inside] = occupied[b$id]
+      hit
+    }
+    segment.hit = function(a,b) {
+      a = to.device(a)
+      delta = to.device(b)-a
+      ns = pmax(1,ceiling(sqrt(rowSums(delta^2))/(cell/2)))
+      j = rep(seq_along(ns),ns)
+      t = sequence(ns)/ns[j]
+      hit = point.hit(a[j,,drop=FALSE]+delta[j,,drop=FALSE]*t)
+      tabulate(j[hit],nbins=nrow(a))>0
+    }
+  }
+  bs = if (early) min(batch.size,max(1,np)) else max(1,np)
+  for (first in if (np) seq(1,np,by=bs) else integer(0)) {
+    ids = seq.int(first,min(np,first+bs-1))
+    candidates = ids[is.finite(px[ids]) & is.finite(py[ids])]
+    if (early && length(candidates)) {
+      hit = point.hit(to.device(cbind(px[candidates],py[candidates])))
+      retained[candidates[hit]] = FALSE
+      candidates = candidates[!hit]
+    }
+    active = c(candidates,candidates+np)
+    for (i in seq_len(nsteps-1L)) {
+      if (!length(active)) break
+      v = velocity(pos[active,1],pos[active,2],measure)
+      if (measure) {
+        speed = v$speed
+        v = v$v
+      }
+      good = which(is.finite(v[,1]) & is.finite(v[,2]))
+      if (measure) speed = speed[good]
+      active = active[good]
+      if (!length(active)) break
+
+      nextpos = pos[active,,drop=FALSE] +
+        v[good,,drop=FALSE]*(direction[active]*d)
+      good = which(is.finite(nextpos[,1]) & is.finite(nextpos[,2]))
+      active = active[good]
+      if (!length(active)) break
+      nextpos = nextpos[good,,drop=FALSE]
+      if (early) {
+        keep = which(!segment.hit(pos[active,,drop=FALSE],nextpos))
+        active = active[keep]
+        nextpos = nextpos[keep,,drop=FALSE]
+        good = good[keep]
+        if (!length(active)) break
+      }
+      pos[active,] = nextpos
+      last[active] = i+1L
+
+      # Store directly in the two return arrays, avoiding a third full array
+      forward = active[active<=np]
+      backward = active[active>np]
+      if (length(forward)) p[forward,,i+1L] = pos[forward,,drop=FALSE]
+      if (length(backward)) q[backward-np,,i+1L] = pos[backward,,drop=FALSE]
+      if (measure) {
+        elapsed[active] = elapsed[active]+d/speed[good]
+        if (length(forward)) tp[forward,i+1L] = elapsed[forward]
+        if (length(backward)) tq[backward-np,i+1L] = elapsed[backward]
+      }
+    }
+    visible[c(ids,ids+np)] = last[c(ids,ids+np)]
+    if (min.sep>0 || min.length>0) {
+      for (i in ids) {
+        if (!retained[i] || !is.finite(px[i]) || !is.finite(py[i])) {
+          retained[i] = FALSE
+          next
+        }
+        zp = transform(p,i,last[i])
+        zq = transform(q,i,last[np+i])
+        kp = clip(zp)
+        kq = clip(zq)
+        if (kp<1 || kq<1) {
+          retained[i] = FALSE
+          next
+        }
+        zp = zp[seq_len(kp),,drop=FALSE]
+        zq = zq[seq_len(kq),,drop=FALSE]
+        len = arclength(zp)+arclength(zq)
+        if (len<=0 || len<min.length) {
+          retained[i] = FALSE
+          next
+        }
+        visible[c(i,np+i)] = c(kp,kq)
+        if (min.sep>0) {
+          b = cells(rbind(samples(zp)$z,samples(zq)$z))
+          ij = unique(b$ij[b$inside,,drop=FALSE])
+          for (j in seq_len(nrow(offsets))) {
+            ix = ij[,1]+offsets[j,1]
+            iy = ij[,2]+offsets[j,2]
+            ok = ix>=1 & ix<=dims[1] & iy>=1 & iy<=dims[2]
+            occupied[ix[ok]+(iy[ok]-1)*dims[1]] = TRUE
+          }
+        }
+      }
+    }
+  }
 
   # Subsample each valid path, preserving both endpoints
   plotindex = function(n) {
@@ -230,14 +394,14 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
   }
   coords = vector('list',np)
   times = vector('list',np)
-  for (i in seq_len(np)) {
-    kp = plotindex(last[i])
-    kq = rev(plotindex(last[np+i]))
+  for (i in which(retained)) {
+    kp = plotindex(visible[i])
+    kq = rev(plotindex(visible[np+i]))
     coords[[i]] = cbind(c(q[i,1,kq],p[i,1,kp[-1L]],NA_real_),
                         c(q[i,2,kq],p[i,2,kp[-1L]],NA_real_))
     if (measure) times[[i]] = c(-tq[i,kq],tp[i,kp[-1L]],NA_real_)
   }
-  if (np) {
+  if (any(retained)) {
     xy = do.call(rbind,coords)
     if (width.power==0) {
       graphics::lines(xy[,1],xy[,2],...)
@@ -259,12 +423,13 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
   }
 
   # Equal-time markers interpolated on the full-resolution paths
-  if (timing && np) {
+  if (timing && any(retained)) {
     dots = vector('list',2*np)
     truncated = FALSE
     for (j in seq_len(2*np)) {
       i = if (j<=np) j else j-np
-      k = seq_len(last[j])
+      if (!retained[i]) next
+      k = seq_len(visible[j])
       t = if (j<=np) tp[i,k] else tq[i,k]
       a = if (j<=np) p else q
       valid = which(is.finite(t) & !duplicated(t))
@@ -279,7 +444,7 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
       dots[[j]] = cbind(stats::approx(t,a[i,1,k],xout=at)$y,
                         stats::approx(t,a[i,2,k],xout=at)$y)
     }
-    xy = rbind(cbind(px,py),do.call(rbind,dots))
+    xy = rbind(cbind(px[retained],py[retained]),do.call(rbind,dots))
     args = list(...)
     graphics::points(xy[,1],xy[,2],pch=16,cex=marker.cex,
                      col=if (is.null(args$col)) par('col') else args$col)
@@ -289,11 +454,12 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
   # Draw all arrows in one graphics call
   if (!identical(arrows,FALSE)) {
     if (identical(arrows,TRUE)) {
-      ax = px
-      ay = py
+      ax = px[retained]
+      ay = py[retained]
     } else if (is.numeric(arrows) && is.null(dim(arrows))) {
       ii = unique(as.integer(arrows))
       ii = ii[is.finite(ii) & ii>=1 & ii<=np]
+      ii = ii[retained[ii]]
       ax = px[ii]
       ay = py[ii]
     } else if (is.numeric(arrows) && is.matrix(arrows) && ncol(arrows)==2) {
@@ -315,12 +481,31 @@ streamlines = function(f, xlim, ylim, points = 20, nsteps = 100,
         ay = ay[good]
         dx = 0.5*len*v[good,1]
         dy = 0.5*len*v[good,2]
-        graphics::arrows(ax-dx,ay-dy,ax+dx,ay+dy,length=0.08,...)
+        if (!requireNamespace('shape',quietly=TRUE))
+          stop('The shape package is required to draw arrows.')
+        args = list(...)
+        acol = if (is.null(args$col)) par('col') else args$col
+        alwd = if (is.null(args$lwd)) par('lwd') else args$lwd
+        if (identical(arrow.type,'simple')) {
+          graphics::arrows(ax-dx,ay-dy,ax+dx,ay+dy,
+                           length=arrow.length/2.54,col=acol,lwd=alwd)
+        } else {
+          shape::Arrows(ax-dx,ay-dy,ax+dx,ay+dy,
+                      arr.type=arrow.type,arr.length=arrow.length,
+                      arr.width=arrow.width,arr.adj=0.5,
+                      arr.col=acol,arr.lwd=alwd,
+                      col=acol,lwd=alwd)
+        }
       }
     }
   }
 
   out = list(forward=p,backward=q,start=cbind(x=px,y=py))
+  if (min.sep>0 || min.length>0) {
+    out$plotted = retained
+    out$plot.last.forward = ifelse(retained,visible[seq_len(np)],0L)
+    out$plot.last.backward = ifelse(retained,visible[np+seq_len(np)],0L)
+  }
   if (timing) {
     out$time.forward = tp
     out$time.backward = -tq

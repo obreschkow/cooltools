@@ -19,7 +19,13 @@ streamlines(
   dt = NULL,
   marker.cex = 0.4,
   max.markers = 1000,
-  ...
+  min.sep = 0,
+  min.length = 0,
+  ...,
+  arrow.type = "triangle",
+  arrow.length = 0.15,
+  arrow.width = arrow.length/2,
+  batch.size = 32
 )
 }
 \arguments{
@@ -78,8 +84,26 @@ in coordinate units divided by the units of `f`. NULL disables markers.}
 \item{max.markers}{Maximum number of time markers per direction per path.
 If exceeded, markers are truncated and a warning is issued.}
 
+\item{min.sep}{Minimum approximate separation between different displayed
+streamlines, as a fraction of the physical plot diagonal. Zero disables
+occupancy clipping. Earlier seeds have priority.}
+
+\item{min.length}{Minimum displayed arc length as a fraction of the physical
+plot diagonal. Shorter paths are omitted.}
+
 \item{...}{Further graphical parameters passed to [graphics::lines()] and
-[graphics::arrows()]. Graphical parameters are shared by all streamlines.}
+[shape::Arrows()]. Graphical parameters are shared by all streamlines.}
+
+\item{arrow.type}{Arrowhead style passed to [shape::Arrows()]. Defaults to
+a filled triangle.}
+
+\item{arrow.length}{Arrowhead length in centimetres.}
+
+\item{arrow.width}{Arrowhead width in centimetres.}
+
+\item{batch.size}{Number of candidate seeds integrated together. With positive
+min.sep, occupied seeds are skipped and integration stops at previously
+accepted paths. Inf restores full integration before clipping.}
 }
 \value{
 Invisibly returns a list with components:
@@ -114,6 +138,13 @@ Plotting vertices are uniformly subsampled along each valid path when
 necessary, preserving its starting and final valid points. All streamlines
 are drawn in a single graphics call, separated by missing coordinates,
 unless variable widths are requested, in which case segments are drawn.
+
+Occupancy clipping precedes plotting subsampling. With finite batch.size
+and positive min.sep, returned integration arrays can be truncated early;
+skipped seeds retain only their initial coordinates. With batch.size=Inf,
+the full integration arrays are returned as before. Explicit arrow coordinates are not filtered.
+If either density-limiting argument is positive, the return list additionally
+contains `plotted`, `plot.last.forward` and `plot.last.backward`.
 
 If `add = FALSE`, a new plot is initialized using [plot()].
 Arrows are centered on the starting points or on explicitly specified
