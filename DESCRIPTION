@@ -1,7 +1,7 @@
 Package: cooltools
 Type: Package
 Title: Practical Tools for Scientific Computation and Visualisation
-Version: 2.36
+Version: 2.37
 Authors@R: 
     c(person(given = "Danail",
              family = "Obreschkow",
@@ -26,6 +26,7 @@ Imports:
     Rcpp,
     FNN,
     gitcreds,
+    shape,
     pak
 Suggests:
     EBImage,

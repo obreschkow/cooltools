@@ -13,6 +13,20 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// kde2adaptiveBandwidth
+NumericMatrix kde2adaptiveBandwidth(NumericMatrix m, NumericMatrix q, double target, double maxsigma);
+RcppExport SEXP _cooltools_kde2adaptiveBandwidth(SEXP mSEXP, SEXP qSEXP, SEXP targetSEXP, SEXP maxsigmaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type m(mSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type q(qSEXP);
+    Rcpp::traits::input_parameter< double >::type target(targetSEXP);
+    Rcpp::traits::input_parameter< double >::type maxsigma(maxsigmaSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2adaptiveBandwidth(m, q, target, maxsigma));
+    return rcpp_result_gen;
+END_RCPP
+}
 // paircountxx
 List paircountxx(NumericMatrix x, double dr, double rmax);
 static SEXP _cooltools_paircountxx_try(SEXP xSEXP, SEXP drSEXP, SEXP rmaxSEXP) {
@@ -180,6 +194,158 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2stampClass
+NumericMatrix kde2stampClass(NumericMatrix map, NumericMatrix kernel);
+RcppExport SEXP _cooltools_kde2stampClass(SEXP mapSEXP, SEXP kernelSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type map(mapSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type kernel(kernelSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2stampClass(map, kernel));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2stampSigned
+NumericMatrix kde2stampSigned(NumericMatrix map, NumericMatrix counts, int hmax, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength);
+RcppExport SEXP _cooltools_kde2stampSigned(SEXP mapSEXP, SEXP countsSEXP, SEXP hmaxSEXP, SEXP sSEXP, SEXP sdminSEXP, SEXP sdmaxSEXP, SEXP dSEXP, SEXP nkernelsSEXP, SEXP kernSEXP, SEXP kernindexSEXP, SEXP kernlengthSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type map(mapSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type counts(countsSEXP);
+    Rcpp::traits::input_parameter< int >::type hmax(hmaxSEXP);
+    Rcpp::traits::input_parameter< double >::type s(sSEXP);
+    Rcpp::traits::input_parameter< double >::type sdmin(sdminSEXP);
+    Rcpp::traits::input_parameter< double >::type sdmax(sdmaxSEXP);
+    Rcpp::traits::input_parameter< double >::type d(dSEXP);
+    Rcpp::traits::input_parameter< int >::type nkernels(nkernelsSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type kern(kernSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type kernindex(kernindexSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type kernlength(kernlengthSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2stampSigned(map, counts, hmax, s, sdmin, sdmax, d, nkernels, kern, kernindex, kernlength));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2stampFastMoments
+NumericVector kde2stampFastMoments(NumericVector g, NumericMatrix counts, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength);
+RcppExport SEXP _cooltools_kde2stampFastMoments(SEXP gSEXP, SEXP countsSEXP, SEXP sSEXP, SEXP sdminSEXP, SEXP sdmaxSEXP, SEXP dSEXP, SEXP nkernelsSEXP, SEXP kernSEXP, SEXP kernindexSEXP, SEXP kernlengthSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type g(gSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type counts(countsSEXP);
+    Rcpp::traits::input_parameter< double >::type s(sSEXP);
+    Rcpp::traits::input_parameter< double >::type sdmin(sdminSEXP);
+    Rcpp::traits::input_parameter< double >::type sdmax(sdmaxSEXP);
+    Rcpp::traits::input_parameter< double >::type d(dSEXP);
+    Rcpp::traits::input_parameter< int >::type nkernels(nkernelsSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type kern(kernSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type kernindex(kernindexSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type kernlength(kernlengthSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2stampFastMoments(g, counts, s, sdmin, sdmax, d, nkernels, kern, kernindex, kernlength));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2MomentGrid
+NumericVector kde2MomentGrid(NumericMatrix x, NumericMatrix values, IntegerVector sel, double xmin, double ymin, double dx, int nr, int nc);
+RcppExport SEXP _cooltools_kde2MomentGrid(SEXP xSEXP, SEXP valuesSEXP, SEXP selSEXP, SEXP xminSEXP, SEXP yminSEXP, SEXP dxSEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type values(valuesSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type sel(selSEXP);
+    Rcpp::traits::input_parameter< double >::type xmin(xminSEXP);
+    Rcpp::traits::input_parameter< double >::type ymin(yminSEXP);
+    Rcpp::traits::input_parameter< double >::type dx(dxSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2MomentGrid(x, values, sel, xmin, ymin, dx, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2MomentGridMasked
+List kde2MomentGridMasked(NumericMatrix x, NumericMatrix values, IntegerVector sel, LogicalVector mask, double xmin, double ymin, double dx, int nr, int nc);
+RcppExport SEXP _cooltools_kde2MomentGridMasked(SEXP xSEXP, SEXP valuesSEXP, SEXP selSEXP, SEXP maskSEXP, SEXP xminSEXP, SEXP yminSEXP, SEXP dxSEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type values(valuesSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type sel(selSEXP);
+    Rcpp::traits::input_parameter< LogicalVector >::type mask(maskSEXP);
+    Rcpp::traits::input_parameter< double >::type xmin(xminSEXP);
+    Rcpp::traits::input_parameter< double >::type ymin(yminSEXP);
+    Rcpp::traits::input_parameter< double >::type dx(dxSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2MomentGridMasked(x, values, sel, mask, xmin, ymin, dx, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2Cells
+SEXP kde2Cells(NumericMatrix x, double xmin, double ymin, double dx, double dy, int nr, int nc);
+RcppExport SEXP _cooltools_kde2Cells(SEXP xSEXP, SEXP xminSEXP, SEXP yminSEXP, SEXP dxSEXP, SEXP dySEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< double >::type xmin(xminSEXP);
+    Rcpp::traits::input_parameter< double >::type ymin(yminSEXP);
+    Rcpp::traits::input_parameter< double >::type dx(dxSEXP);
+    Rcpp::traits::input_parameter< double >::type dy(dySEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2Cells(x, xmin, ymin, dx, dy, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2BaseGrid
+List kde2BaseGrid(IntegerVector cells, NumericVector w, int nr, int nc, bool effective, double scale);
+RcppExport SEXP _cooltools_kde2BaseGrid(SEXP cellsSEXP, SEXP wSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP effectiveSEXP, SEXP scaleSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type cells(cellsSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    Rcpp::traits::input_parameter< bool >::type effective(effectiveSEXP);
+    Rcpp::traits::input_parameter< double >::type scale(scaleSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2BaseGrid(cells, w, nr, nc, effective, scale));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2ClassGrids
+List kde2ClassGrids(IntegerVector cells, IntegerVector group, NumericVector w, int nr, int nc, int ng);
+RcppExport SEXP _cooltools_kde2ClassGrids(SEXP cellsSEXP, SEXP groupSEXP, SEXP wSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP ngSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type cells(cellsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type group(groupSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    Rcpp::traits::input_parameter< int >::type ng(ngSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2ClassGrids(cells, group, w, nr, nc, ng));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2stampSeparable
+NumericMatrix kde2stampSeparable(NumericMatrix map, NumericVector kx, NumericVector ky);
+RcppExport SEXP _cooltools_kde2stampSeparable(SEXP mapSEXP, SEXP kxSEXP, SEXP kySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type map(mapSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type kx(kxSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type ky(kySEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2stampSeparable(map, kx, ky));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -204,11 +370,21 @@ RcppExport SEXP _cooltools_RcppExport_registerCCallable() {
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_cooltools_kde2adaptiveBandwidth", (DL_FUNC) &_cooltools_kde2adaptiveBandwidth, 4},
     {"_cooltools_paircountxx", (DL_FUNC) &_cooltools_paircountxx, 3},
     {"_cooltools_paircountxy", (DL_FUNC) &_cooltools_paircountxy, 4},
     {"_cooltools_paircountxx1d", (DL_FUNC) &_cooltools_paircountxx1d, 3},
     {"_cooltools_paircountxy1d", (DL_FUNC) &_cooltools_paircountxy1d, 4},
     {"_cooltools_kde2stampxx", (DL_FUNC) &_cooltools_kde2stampxx, 11},
+    {"_cooltools_kde2stampClass", (DL_FUNC) &_cooltools_kde2stampClass, 2},
+    {"_cooltools_kde2stampSigned", (DL_FUNC) &_cooltools_kde2stampSigned, 11},
+    {"_cooltools_kde2stampFastMoments", (DL_FUNC) &_cooltools_kde2stampFastMoments, 10},
+    {"_cooltools_kde2MomentGrid", (DL_FUNC) &_cooltools_kde2MomentGrid, 8},
+    {"_cooltools_kde2MomentGridMasked", (DL_FUNC) &_cooltools_kde2MomentGridMasked, 9},
+    {"_cooltools_kde2Cells", (DL_FUNC) &_cooltools_kde2Cells, 7},
+    {"_cooltools_kde2BaseGrid", (DL_FUNC) &_cooltools_kde2BaseGrid, 6},
+    {"_cooltools_kde2ClassGrids", (DL_FUNC) &_cooltools_kde2ClassGrids, 6},
+    {"_cooltools_kde2stampSeparable", (DL_FUNC) &_cooltools_kde2stampSeparable, 3},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

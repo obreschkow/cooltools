@@ -2,12 +2,12 @@
 % Please edit documentation in R/kde2.R
 \name{kde2}
 \alias{kde2}
-\title{Multi-dimensional adaptive kernel density estimation}
+\title{Multi-dimensional adaptive kernel density estimation and transport analysis}
 \usage{
 kde2(
   x,
   w = NULL,
-  nx = 300,
+  n = NULL,
   xlim = NULL,
   ylim = NULL,
   smoothing = 1,
@@ -16,85 +16,340 @@ kde2(
   sigma.max = Inf,
   reflect = "",
   algorithm = "kdenn",
-  probability = FALSE
+  probability = FALSE,
+  neff = NULL,
+  dx = NULL,
+  method = "auto",
+  v = NULL,
+  vmask = NULL
 )
 }
 \arguments{
-\item{x}{N-by-D vector of x-coordinates or N-by-2 matrix of (x,y)-coordinates}
+\item{x}{N-by-D matrix of particle coordinates (D >= 2). The density and transport fields are evaluated in the plane of the first two coordinates. Higher-dimensional coordinates are used for bandwidth estimation by the kdenn algorithm. A numeric vector is also accepted for backward compatibility.}
 
-\item{w}{optional N-element vector with weights}
+\item{w}{optional N-element vector of non-negative particle weights. If NULL, all particles have unit weight.}
 
-\item{nx}{integer specifying the number of equally spaced grid cells along the x-axis; the number ny of pixels along the y-axis is determined automatically from xlim and ylim.}
+\item{n}{number of pixels along the x-axis (default 300 if neither n nor dx is supplied).}
 
-\item{xlim}{2-element vector specifying the x-range}
+\item{xlim}{2-element vector specifying the x-range.}
 
 \item{ylim}{2-element vector specifying the y-range; if needed, this range is slightly adjusted to allow for an integer number of pixels.}
 
-\item{smoothing}{positive linear smoothing factor; the larger, the smoother the density field}
+\item{smoothing}{positive linear smoothing factor; the larger, the smoother the density field.}
 
-\item{sigma}{optional N-vector, specifying the blurring of each pixel individually in length units of x; only used if algorithm=4.}
+\item{sigma}{optional N-element vector specifying the Gaussian smoothing bandwidth of each particle individually in coordinate units; only used by the manual algorithm.}
 
-\item{sigma.min}{optional value, specifying the minimum blurring of any pixel, expressed in standard deviations in length units of x}
+\item{sigma.min}{minimum Gaussian smoothing bandwidth in coordinate units.}
 
-\item{sigma.max}{optional value, specifying the maximum blurring of any pixel, expressed in standard deviations in length units of x}
+\item{sigma.max}{maximum Gaussian smoothing bandwidth in coordinate units.}
 
-\item{reflect}{vector of strings c('left','right','bottom','top') specifying the edges, where the data should be reflected to avoid probability density leaking outside the window}
+\item{reflect}{vector of strings c('left','right','bottom','top') specifying the edges where particles should be reflected to prevent density from leaking outside the window.}
 
-\item{algorithm}{integer value or character string specifying the smoothing algorithm:\cr
-\code{basic (0):} basic nearest-neighbor gridding algorithm without smoothing\cr
-\code{blur (1):} simple Gaussian blur of gridded density field\cr
-\code{kdefast (2):} 2D smoothing method that ignores higher dimensional information and applies a smoothing size to each pixel that depends on the number of objects in each pixel\cr
-\code{kdenn (3):} sophisticated Kernel density estimator that uses D-dimensional nearest neighbor separations to smooth each data point individually\cr
-\code{manual (4):} smooths each data point individually using a Gaussian Kernel with point-dependent standard deviations given in the optional vector \code{sigma}\cr\cr}
+\item{algorithm}{integer value or character string specifying the smoothing algorithm:
+\itemize{
+  \item \code{"basic"} (0): basic nearest-neighbour gridding without smoothing.
+  \item \code{"blur"} (1): simple Gaussian smoothing of the gridded density field using a spatially constant bandwidth.
+  \item \code{"kdefast"} (2): fast adaptive two-dimensional smoothing method that ignores higher-dimensional information and assigns a bandwidth to each occupied pixel based on its effective particle count. The bandwidth is inversely proportional to the square root of this count. For equal weights, the effective particle count reduces to the ordinary particle count.
+  \item \code{"kdenn"} (3): adaptive kernel density estimator that uses D-dimensional nearest-neighbour separations to determine the smoothing bandwidth of each particle individually. This is generally the slowest method, but is particularly useful for resolving structures of different intrinsic dimensionalities.
+  \item \code{"manual"} (4): smooths each particle individually using a Gaussian kernel with a particle-dependent standard deviation specified by \code{sigma}.
+  \item \code{"adaptive"} (5): fast adaptive two-dimensional kernel density estimator that determines local bandwidths from effective particle counts within centred square neighbourhoods using summed-area tables. This method approximates the two-dimensional kdenn prescription without explicitly computing nearest-neighbour distances.
+}}
 
-\item{probability}{logical flag. If TRUE, the output field is normalized such that sum(field)dpixel^2=1. If FALSE (default), the field is such that sum(field)dpixel^2 equals the effective number of particles (or effective mass, if weights are given) in the range specified by xlim and ylim, including particle fractions that have been smoothed into the field and excluding particle fractions that have been smoothed out of it.}
+\item{probability}{logical flag. If TRUE, the output density field is normalized such that \code{sum(field)*dpixel^2=1}. If FALSE (default), \code{sum(field)*dpixel^2} equals the effective number of particles (or effective mass, if weights are given) within the output window, including particle fractions smoothed into the window and excluding particle fractions smoothed out of it. Transport fields use the same normalization as the full density field.}
+
+\item{neff}{optional positive target effective particle count, including the source particle, for the adaptive algorithm. If NULL, the target is one plus the kdenn neighbour count, \code{k=min(N-1,max(2,round(log10(N+1))))}, for the cropped sample of N particles. The neighbourhood search interpolates the first crossing of the target effective count. Within a single pixel, a locally uniform surface density is assumed to estimate subpixel neighbourhood sizes. If no crossing occurs, the maximum bandwidth is used.}
+
+\item{dx}{optional pixel width in coordinate units. Mutually exclusive with \code{n}. Upper grid edges are extended if necessary to preserve \code{dx} exactly.}
+
+\item{method}{character string specifying the convolution backend:
+\itemize{
+  \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including fast kernel stamping for kdefast and separable Gaussian convolution for adaptive where appropriate.
+  \item \code{"direct"}: uses direct spatial convolution.
+  \item \code{"fft"}: uses Fourier-based convolution via EBImage.
+}
+The backends use the same normalized discrete kernels, with Gaussian kernels truncated at approximately three standard deviations and zero exterior boundary conditions.}
+
+\item{v}{optional numeric N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite velocity pairs are excluded from transport estimation but not from density or bandwidth estimation. If NULL, no transport fields are calculated.}
+
+\item{vmask}{optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.}
 }
 \value{
-Returns a list of items
-\item{field}{2D array of smoothed density field.}
-\item{x}{nx-element vector of cell-center x-coordinates.}
-\item{y}{ny-element vector of cell-center y-coordinates.}
-\item{xbreak}{(nx+1)-element vector of cell-edge x-coordinates.}
-\item{ybreak}{(ny+1)-element vector of cell-edge y-coordinates.}
-\item{dpixel}{grid spacing along x-coordinate and y-coordinate.}
-\item{algorithm}{name of algorithm in use.}
+Returns a list containing the following items:
+\itemize{
+  \item \code{field}: nx-by-ny matrix of the full smoothed density field.
+  \item \code{x}: nx-element vector of cell-centre x-coordinates.
+  \item \code{y}: ny-element vector of cell-centre y-coordinates.
+  \item \code{xbreak}: (nx+1)-element vector of cell-edge x-coordinates.
+  \item \code{ybreak}: (ny+1)-element vector of cell-edge y-coordinates.
+  \item \code{dpixel}: pixel width along both coordinate axes.
+  \item \code{algorithm}: name of the smoothing algorithm used.
+}
+
+If \code{v} is supplied, the additional list item \code{transport} contains the following fields:
+\itemize{
+  \item \code{rho}: transport density, including only particles with finite velocity pairs.
+  \item \code{J}: net flux vector.
+  \item \code{Jgross}: gross scalar flux.
+  \item \code{D}: directional density vector.
+  \item \code{E}: density-weighted second moment of speed.
+  \item \code{ux}, \code{uy}: Cartesian components of the density-weighted mean velocity.
+  \item \code{ux.dir}, \code{uy.dir}: Cartesian components of the density-weighted mean directional vector.
+  \item \code{net.flux}: magnitude of the net flux vector J.
+  \item \code{gross.flux}: gross scalar flux, identical to Jgross.
+  \item \code{directed.density}: magnitude of the directional density vector D.
+  \item \code{Cdir}: directional flux coherence, between zero and one.
+  \item \code{Cnorm}: speed coherence, between zero and one.
+  \item \code{C}: combined transport coherence, between zero and one.
+  \item \code{A}: alignment between the net flux and directional density vectors, between -1 and 1.
+  \item \code{sigma.eff}: local effective RMS smoothing bandwidth in coordinate units.
+  \item \code{neff}: local effective number of particles contributing to the transport estimate.
+}
+
+All transport fields are nx-by-ny matrices, except \code{J} and \code{D}, which are nx-by-ny-by-2 arrays with the Cartesian vector components along the third dimension.
+
+If \code{vmask} is supplied, the additional list item \code{transportmasked} has the same structure as \code{transport}, but describes only the selected particles.
 }
 \description{
-Produces a 2D kernel density estimation on a 2D grid from a D-dimensional (D>=2) point set
+Produces a two-dimensional kernel density estimate on a regular grid from a D-dimensional (D >= 2) point set, optionally including velocity-dependent transport fields and coherence diagnostics.
+}
+\details{
+\strong{Kernel density estimation}
+
+Let \eqn{\mathbf{x}_i}{x_i} denote the projected position of particle i, \eqn{w_i}{w_i} its weight, and \eqn{K_i(\mathbf{x})}{K_i(x)} its normalized discrete smoothing kernel evaluated at grid position \eqn{\mathbf{x}}{x}. The estimated surface density, returned as \code{field}, is
+
+\deqn{\rho_{\rm all}(\mathbf{x})=\sum_i w_i K_i(\mathbf{x}).}{rho_all(x) = sum_i w_i K_i(x).}
+
+The kernels include the inverse pixel area, such that the integral of the density has units of particle weight. For an ideal continuous two-dimensional Gaussian kernel with standard deviation \eqn{\sigma_i}{sigma_i},
+
+\deqn{K_i(\mathbf{x})=\frac{1}{2\pi\sigma_i^2}\exp\left(-\frac{|\mathbf{x}-\mathbf{x}_i|^2}{2\sigma_i^2}\right).}{K_i(x) = exp(-|x-x_i|^2/(2*sigma_i^2))/(2*pi*sigma_i^2).}
+
+In practice, the kernels are discretized, truncated and normalized on the pixel grid. Depending on the algorithm, particles are assigned individual bandwidths or share bandwidths associated with their grid pixels.
+
+\strong{Adaptive bandwidth estimation}
+
+For weighted particles, the effective particle count within a neighbourhood is defined as
+
+\deqn{N_{\rm eff}=\frac{(\sum_i w_i)^2}{\sum_i w_i^2}.}{N_eff = sum(w)^2/sum(w^2).}
+
+This quantity equals the ordinary particle count for equal weights and decreases with increasing inequality of the weights. It is invariant under a common rescaling of all weights.
+
+The kdefast algorithm determines the effective particle count separately for each occupied pixel and assigns a bandwidth proportional to
+
+\deqn{\sigma\propto N_{\rm eff}^{-1/2}.}{sigma is proportional to 1/sqrt(N_eff).}
+
+The adaptive algorithm instead evaluates the effective particle count within centred square neighbourhoods of increasing half-width r,
+
+\deqn{N_{\rm eff}(r)=\frac{M(r)^2}{Q(r)},\qquad M(r)=\sum_{i\in S(r)}w_i,\qquad Q(r)=\sum_{i\in S(r)}w_i^2,}{N_eff(r) = M(r)^2/Q(r), where M(r) = sum(w) and Q(r) = sum(w^2) within the square.}
+
+where \eqn{S(r)}{S(r)} denotes the square neighbourhood of half-width r. The neighbourhood size is increased until the target effective particle count is reached. The sums are evaluated efficiently using summed-area tables.
+
+The equivalent circular radius is
+
+\deqn{r_{\rm circ}=\frac{2r}{\sqrt{\pi}},}{r_circ = 2*r/sqrt(pi),}
+
+and the corresponding Gaussian bandwidth, before clipping and discretization, is
+
+\deqn{\sigma=3.5\,s\,r_{\rm circ}=\frac{7sr}{\sqrt{\pi}},}{sigma = 3.5*s*r_circ = 7*s*r/sqrt(pi),}
+
+where s is the smoothing parameter. This prescription approximates the two-dimensional kdenn bandwidth estimation while avoiding an explicit nearest-neighbour search.
+
+\strong{Transport moments}
+
+If projected velocity vectors \eqn{\mathbf{v}_i}{v_i} are supplied, the same smoothing kernels are used to estimate the following transport moments at each grid position:
+
+\deqn{\rho=\sum_i w_i K_i}{rho = sum_i w_i K_i}
+
+\deqn{\mathbf{J}=\sum_i w_i K_i\mathbf{v}_i}{J = sum_i w_i K_i v_i}
+
+\deqn{J_{\rm gross}=\sum_i w_i K_i|\mathbf{v}_i|}{Jgross = sum_i w_i K_i |v_i|}
+
+\deqn{\mathbf{D}=\sum_i w_i K_i\widehat{\mathbf{v}}_i}{D = sum_i w_i K_i vhat_i}
+
+\deqn{E=\sum_i w_i K_i|\mathbf{v}_i|^2}{E = sum_i w_i K_i |v_i|^2}
+
+Here, rho is the transport density, J is the net flux vector, Jgross is the gross scalar flux, D is the directional density vector, and E is the density-weighted second moment of speed. The directional unit vector is defined as
+
+\deqn{\widehat{\mathbf{v}}_i=\frac{\mathbf{v}_i}{|\mathbf{v}_i|}}{vhat_i = v_i/|v_i|}
+
+for nonzero velocities and as the zero vector otherwise.
+
+The sums extend only over particles with finite velocity pairs. Hence, the transport density equals the full density if all velocities are finite. Particles with nonfinite velocities still contribute to the full density field and bandwidth estimation.
+
+If the particle weights have units W, the coordinates have units L and the velocities have units V, then rho and D have units W/L^2, J and Jgross have units W*V/L^2, and E has units W*V^2/L^2. Under probability normalization, the weight unit cancels.
+
+\strong{Mean velocity and directional fields}
+
+The density-weighted mean velocity and mean directional vector are
+
+\deqn{\mathbf{u}=\frac{\mathbf{J}}{\rho},\qquad \mathbf{u}_{\rm dir}=\frac{\mathbf{D}}{\rho}.}{u = J/rho, u_dir = D/rho.}
+
+Their Cartesian components are returned as \code{ux}, \code{uy}, \code{ux.dir} and \code{uy.dir}, respectively. The mean velocity has the same units as the input velocities. The mean directional vector is dimensionless and need not have unit length.
+
+The scalar fields \code{net.flux}, \code{gross.flux} and \code{directed.density} are defined as
+
+\deqn{F_{\rm net}=|\mathbf{J}|,\qquad F_{\rm gross}=J_{\rm gross},\qquad \rho_{\rm dir}=|\mathbf{D}|.}{net.flux = |J|, gross.flux = Jgross, directed.density = |D|.}
+
+The net flux measures the magnitude of the vector sum of individual flux contributions, whereas the gross flux measures the sum of their magnitudes. The directed density measures the magnitude of the weighted sum of individual unit velocity vectors, independently of their speeds.
+
+\strong{Transport coherence}
+
+Three complementary dimensionless coherence measures are returned.
+
+The directional flux coherence is
+
+\deqn{C_{\rm dir}=\frac{|\mathbf{J}|}{J_{\rm gross}}.}{Cdir = |J|/Jgross.}
+
+This quantity measures the directional coherence of the flux. It equals unity when all contributing nonzero velocities point in the same direction and vanishes when their fluxes cancel. It is invariant under a common positive rescaling of all velocities, but depends on their relative magnitudes.
+
+The speed coherence is
+
+\deqn{C_{\rm norm}=\frac{J_{\rm gross}}{\sqrt{\rho E}}=\frac{\langle|\mathbf{v}|\rangle}{\sqrt{\langle|\mathbf{v}|^2\rangle}}.}{Cnorm = Jgross/sqrt(rho*E) = mean(speed)/rms(speed).}
+
+Here, the angle brackets denote averages weighted by the local particle kernel contributions. This quantity measures the uniformity of velocity magnitudes, independently of their directions. It equals unity when all contributing particles have the same nonzero speed and decreases with increasing relative speed dispersion.
+
+Equivalently, the speed coherence can be expressed in terms of the coefficient of variation of the speed,
+
+\deqn{C_{\rm norm}=\left(1+\frac{{\rm Var}(|\mathbf{v}|)}{\langle|\mathbf{v}|\rangle^2}\right)^{-1/2}.}{Cnorm = 1/sqrt(1+var(speed)/mean(speed)^2).}
+
+The combined transport coherence is
+
+\deqn{C=C_{\rm dir}C_{\rm norm}=\frac{|\mathbf{J}|}{\sqrt{\rho E}}=\frac{|\langle\mathbf{v}\rangle|}{\sqrt{\langle|\mathbf{v}|^2\rangle}}.}{C = Cdir*Cnorm = |J|/sqrt(rho*E) = |mean(v)|/rms(speed).}
+
+This quantity combines directional and speed coherence. It equals unity when all contributing particles have identical nonzero velocity vectors and vanishes when their fluxes cancel, provided the root-mean-square speed is nonzero.
+
+All three coherence measures lie between zero and one wherever defined.
+
+\strong{Velocity alignment}
+
+The alignment between the net flux vector and the directional density vector is quantified by
+
+\deqn{A=\frac{\mathbf{J}\cdot\mathbf{D}}{|\mathbf{J}||\mathbf{D}|}.}{A = dot(J,D)/(|J|*|D|).}
+
+This dimensionless quantity lies between -1 and 1. It is the cosine of the angle between the speed-weighted and speed-independent mean directions. Positive values indicate alignment, zero indicates orthogonality, and negative values indicate opposing directions.
+
+In particular, negative alignment can occur when a small number of fast particles dominate the net flux while a larger weighted population of slower particles moves in the opposite direction. The alignment is undefined if either vector has zero magnitude.
+
+\strong{Effective smoothing bandwidth}
+
+The local effective smoothing bandwidth, returned as \code{sigma.eff}, is the density-weighted root-mean-square of the applied Gaussian bandwidths:
+
+\deqn{\sigma_{\rm eff}=\sqrt{\frac{\sum_i w_i K_i\sigma_i^2}{\rho}}.}{sigma.eff = sqrt(sum_i w_i K_i sigma_i^2/rho).}
+
+This quantity characterizes the local smoothing scale of the transport estimate and is expressed in coordinate units rather than pixels. It accounts for the contributions of particles with different applied bandwidths to the same grid position.
+
+\strong{Effective particle number}
+
+The local effective number of particles contributing to the transport estimate, returned as \code{neff}, is
+
+\deqn{N_{\rm eff}=\frac{\rho^2}{\sum_i w_i^2 K_i^2}=\frac{(\sum_i w_i K_i)^2}{\sum_i(w_i K_i)^2}.}{neff = sum(w*K)^2/sum((w*K)^2).}
+
+This quantity accounts for both unequal particle weights and unequal kernel contributions. It equals the ordinary particle count when all contributing particles have identical nonzero weighted kernel contributions. It approaches unity when a single particle dominates the local estimate.
+
+The effective particle number is invariant under a common rescaling of the particle weights and under probability normalization. Reflected particle images are counted as separate contributions.
+
+Note that this output diagnostic differs from the input parameter \code{neff}, which specifies the target effective particle count for adaptive bandwidth estimation.
+
+\strong{Masked transport}
+
+If \code{vmask} is supplied, an additional set of transport fields is calculated by restricting the transport sums to selected particles. Equivalently, each particle weight in the transport equations is replaced by
+
+\deqn{w_i^{\rm masked}=m_i w_i,}{w_masked_i = m_i*w_i,}
+
+where \eqn{m_i}{m_i} is one for selected particles and zero otherwise.
+
+The smoothing kernels, bandwidths and probability normalization are determined from the full particle population and remain unchanged by the mask. Consequently, the full and masked extensive transport moments can be compared directly. For complementary masks, the corresponding extensive moments add up to the full transport moments.
+
+The intensive diagnostics of masked transport, including mean velocities, coherence, alignment, effective bandwidth and effective particle number, are calculated from the masked moments rather than from the full moments.
+
+\strong{Probability normalization}
+
+If \code{probability=TRUE}, the normalization factor is the integral of the full density over the output grid,
+
+\deqn{Z=\Delta^2\sum_{\rm pixels}\rho_{\rm all},}{Z = dpixel^2*sum(field),}
+
+where \eqn{\Delta}{dpixel} is the pixel width and the sum is evaluated before normalization.
+
+The full density and all extensive transport moments are divided by Z, such that
+
+\deqn{\Delta^2\sum_{\rm pixels}\rho_{\rm all}^{\rm normalized}=1.}{dpixel^2*sum(field) = 1.}
+
+The same normalization factor is used for full and masked transport. In particular, neither transport density nor masked transport density is independently normalized to unity.
+
+All intensive quantities, including mean velocities, coherence, alignment, effective bandwidth and effective particle number, are invariant under this normalization.
+
+\strong{Boundary conditions and undefined quantities}
+
+By default, convolution uses zero exterior boundary conditions. Particles and particle fractions outside the output window can contribute to the density inside the window through their smoothing kernels.
+
+Reflection at a specified grid boundary mirrors the particle positions and reverses the normal component of the corresponding velocity vectors. The tangential velocity component remains unchanged. This treatment applies consistently to the net flux and directional density vectors.
+
+Ratios are returned as NA where the transport density is numerically negligible or where the corresponding diagnostic is otherwise undefined, for example directional flux coherence in the absence of gross flux or alignment in the absence of a well-defined mean direction.
 }
 \examples{
-# make a mock sample of n d-dimensional points from
-# three different components (1D line, 2D square, d-D normal distr)
-d = 3 # number of dimensions of mock point set; try to choose different values 2, 3, 4, ...
+
+# Mock sample of n d-dimensional points from a line, a square and a Gaussian distribution
+d = 3 # number of dimensions of mock point set; try different values 2, 3, 4, ...
 n = 1e4 # number of particles per component
 set.seed(1)
 x = rbind(cbind(array(rep(runif(n,-1,1),2),c(n,2)),array(0,c(n,d-2))),
           cbind(array(runif(2*n),c(n,2)),array(0,c(n,d-2))),
           array(rnorm(d*n),c(n,d)))
 
-# grid total projected probability density
+# Grid total projected probability density
 npixels = 500 # number of pixels along a grid side
 q = midseq(-3,3,npixels)
 f1 = outer(dnorm(q),dnorm(q),'*')/3+outer(dunif(q),dunif(q),'*')/3
 q = seq(round(npixels/3),round(npixels*2/3))
 f1[q+npixels*(q-1)] = f1[q+npixels*(q-1)]+(npixels/6)^2/length(q)/3
 
-# recover 2D projected pdf from 3D point sample using different methods
-f2 = kde2(x, n=npixels, xlim=c(-3,3), ylim=c(-3,3), algorithm='basic', probability=TRUE)$field
-f3 = kde2(x, n=npixels, xlim=c(-3,3), ylim=c(-3,3), algorithm='kdefast', probability=TRUE)$field
-f4 = kde2(x, n=npixels, xlim=c(-3,3), ylim=c(-3,3), algorithm='kdenn', probability=TRUE)$field
+# Recover 2D projected probability density from 3D point sample using different methods
+f2 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='basic',
+          probability=TRUE)$field
+f3 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdefast',
+          probability=TRUE)$field
+f4 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdenn',
+          probability=TRUE)$field
+f5 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='adaptive',
+          probability=TRUE)$field
 
-# plot the 2D fields
+# Plot the 2D fields
 img = function(f,x,y,title) {
   graphics::rasterImage(rasterflip(lim(f)^0.3),x,y,x+0.99,y+0.99)
   graphics::text(x+0.05,y+0.9,title,col='orange',pos=4)
 }
 oldpar = graphics::par(mar=rep(0.1,4))
-nplot(c(0,2),c(0,2),asp=1)
+nplot(c(0,3),c(0,2),asp=1)
 img(f1,0,1,'Input pdf')
 img(f2,1,1,'Random sample ("basic")')
 img(f3,0,0,'Recovered pdf ("kdefast")')
 img(f4,1,0,'Recovered pdf ("kdenn")')
+img(f5,2,1,'Recovered pdf ("adaptive")')
+graphics::par(oldpar)
+
+# Transport example: rotating particle distribution
+set.seed(1)
+x = matrix(rnorm(2e4),ncol=2)
+v = cbind(-x[,2],x[,1])
+
+# Estimate density and transport fields, including masked transport
+g = kde2(x,n=100,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdefast',
+         v=v,vmask=x[,1]>0)
+
+# Display density, mean velocity field and coherence diagnostics
+oldpar = graphics::par(mfrow=c(2,2),mar=c(4,4,3,1))
+graphics::image(g$x,g$y,g$field,asp=1,xlab='x',ylab='y',main='Density')
+i = seq(5,length(g$x),by=10)
+j = seq(5,length(g$y),by=10)
+xx = rep(g$x[i],times=length(j))
+yy = rep(g$y[j],each=length(i))
+graphics::arrows(xx,yy,xx+0.15*as.vector(g$transport$ux[i,j]),
+                 yy+0.15*as.vector(g$transport$uy[i,j]),length=0.04)
+graphics::image(g$x,g$y,g$transport$Cdir,zlim=c(0,1),asp=1,
+                xlab='x',ylab='y',main='Directional coherence')
+graphics::image(g$x,g$y,g$transport$Cnorm,zlim=c(0,1),asp=1,
+                xlab='x',ylab='y',main='Speed coherence')
+graphics::image(g$x,g$y,g$transportmasked$rho,asp=1,
+                xlab='x',ylab='y',main='Masked transport density')
 graphics::par(oldpar)
 
 }
