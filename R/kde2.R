@@ -41,6 +41,7 @@
 #' @param v optional numeric N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite velocity pairs are excluded from transport estimation but not from density or bandwidth estimation. If NULL, no transport fields are calculated.
 #' @param vmask optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.
 #'
+#' @param nthreads non-negative integer specifying the maximum number of threads for adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.
 #' @details
 #'
 #' \strong{Kernel density estimation}
@@ -324,8 +325,11 @@
 #' @export
 kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
                 smoothing = 1, sigma=NULL, sigma.min=0, sigma.max=Inf,
-                reflect='', algorithm='kdenn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL) {
+                reflect='', algorithm='kdenn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=1L) {
 
+  if (length(nthreads)!=1L || !is.numeric(nthreads) || !is.finite(nthreads) || nthreads<0 || nthreads>.Machine$integer.max || nthreads!=floor(nthreads)) stop("nthreads must be a non-negative integer.")
+  nthreads = as.integer(nthreads)
+  if (nthreads==0L) nthreads = as.integer(RcppParallel::defaultNumThreads())
   method = match.arg(method,c("auto","direct","fft"))
   if (!is.null(n) && !is.null(dx)) stop("Specify either n or dx, not both.")
 
@@ -424,9 +428,9 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       ky = kernel[hh+1,]/kernel[hh+1,hh+1]
       # Guard against non-separable support or unexpected kernel definitions.
       if (max(abs(kernel-outer(kx,ky))) <= 1e-14*max(abs(kernel)))
-        return(kde2stampSeparable(map,kx,ky))
+        return(kde2stampSeparable(map,kx,ky,nthreads))
     }
-    kde2stampClass(map,kernel)
+    kde2stampClass(map,kernel,nthreads)
   }
 
   # determine size of embedding frame
@@ -607,7 +611,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           z = moments
           if (method!='fft') {
             g[,,8][occupied] = g[,,1][occupied]*(sd[bins]*dpixel)^2
-            a = kde2stampFastMoments(g,count,smoothing*smoothing.scaling,sd.min,sd.max,d,n.kernels,unlist(kernel),kern.index,kern.length)
+            a = kde2stampFastMoments(g,count,smoothing*smoothing.scaling,sd.min,sd.max,d,n.kernels,unlist(kernel),kern.index,kern.length,nthreads)
             z = setNames(lapply(seq_len(9),function(j) a[,,j]),moment.names)
           } else {
             z = lapply(z,function(a) a*0)
@@ -629,7 +633,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
       if (method!='fft') {
         # Preserve the original single-pass stamping path, including its speed.
-        field = kde2stampxx(map, count, h, smoothing*smoothing.scaling, sd.min, sd.max, d, n.kernels, unlist(kernel), kern.index, kern.length)[h+(1:(nx+2*h)),h+(1:(ny+2*h))]
+        field = kde2stampxx(map, count, h, smoothing*smoothing.scaling, sd.min, sd.max, d, n.kernels, unlist(kernel), kern.index, kern.length, nthreads)[h+(1:(nx+2*h)),h+(1:(ny+2*h))]
       } else {
         # Match C++ round() for nonnegative bandwidths (half rounds upward).
         occupied = which(map>0)
@@ -693,7 +697,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         # The C++ estimator returns r/sqrt(pi); multiply by 2 to obtain the
         # equal-area circular radius and by 3.5 to match 2D kdenn. Limit the
         # search radius accordingly, rather than searching to the final kernel width.
-        bw = 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing))
+        bw = 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
         # Assign each particle the bandwidth of its source pixel. Match the regular
         # embedding grid, including points exactly on the upper boundary.
         ix = pmax(1,pmin(nrow(m),floor((x[,1]-xlim.frame[1])/dpixel)+1))

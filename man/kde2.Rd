@@ -21,7 +21,8 @@ kde2(
   dx = NULL,
   method = "auto",
   v = NULL,
-  vmask = NULL
+  vmask = NULL,
+  nthreads = 1L
 )
 }
 \arguments{
@@ -72,6 +73,8 @@ The backends use the same normalized discrete kernels, with Gaussian kernels tru
 \item{v}{optional numeric N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite velocity pairs are excluded from transport estimation but not from density or bandwidth estimation. If NULL, no transport fields are calculated.}
 
 \item{vmask}{optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.}
+
+\item{nthreads}{non-negative integer specifying the maximum number of threads for adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.}
 }
 \value{
 Returns a list containing the following items:

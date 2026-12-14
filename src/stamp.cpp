@@ -1,88 +1,69 @@
 #include <Rcpp.h>
+#include <RcppParallel.h>
+// [[Rcpp::depends(RcppParallel)]]
 using namespace Rcpp;
 
-// [[Rcpp::export]]
-NumericMatrix kde2stampxx(NumericMatrix map, NumericMatrix counts, int hmax, double s, double sdmin, double sdmax, double d, int nkernels,
-                    NumericVector kern, NumericVector kernindex, NumericVector kernlength) {
-
-  int nx = map(_,1).size();
-  int ny = map(1,_).size();
-  NumericMatrix out(nx+2*hmax,ny+2*hmax);
-
-  for (int ix = 0; ix<nx; ix++) {
-    for (int iy = 0; iy<ny; iy++) {
-      if (map(ix,iy)>0) {
-        double sdpixel = 15*s/sqrt(counts(ix,iy));
-        if (sdpixel<sdmin) sdpixel=sdmin;
-        if (sdpixel>sdmax) sdpixel=sdmax;
-        int i = round(sdpixel/d);
-        if (i>=nkernels) i = nkernels-1;
-        int h = (sqrt(kernlength[i])-1)/2;
-        int k = kernindex[i]-1;
-        for (int rx = ix+hmax-h; rx<=ix+hmax+h; rx++) {
-          for (int ry = iy+hmax-h; ry<=iy+hmax+h; ry++) {
-            out(rx,ry) = out(rx,ry)+map(ix,iy)*kern[k++];
+// Each task owns output columns in every channel. Preserve x-major source order.
+struct FastStampWorker : public RcppParallel::Worker {
+  const double *g,*counts,*kern,*ki,*kl;
+  double *out;
+  const int nr,nc,pad,nm,nk,H,orow,ocol;
+  const double s,sdmin,sdmax,d;
+  const bool positive;
+  const R_xlen_t G,O;
+  FastStampWorker(NumericVector a, NumericMatrix c, NumericVector o, int padding, int channels, double scale, double mn, double mx, double step, int nkernels, NumericVector k, NumericVector index, NumericVector length, int maxh, bool pos):
+    g(a.begin()),counts(c.begin()),kern(k.begin()),ki(index.begin()),kl(length.begin()),out(o.begin()),nr(c.nrow()),nc(c.ncol()),pad(padding),nm(channels),nk(nkernels),H(maxh),orow(nr+2*pad),ocol(nc+2*pad),s(scale),sdmin(mn),sdmax(mx),d(step),positive(pos),G(static_cast<R_xlen_t>(nr)*nc),O(static_cast<R_xlen_t>(orow)*ocol) {}
+  void operator()(std::size_t begin,std::size_t end) {
+    const int lo=static_cast<int>(begin),hi=static_cast<int>(end)-1;
+    for(int x=0;x<nr;++x) for(int y=std::max(0,lo-pad-H);y<=std::min(nc-1,hi-pad+H);++y) {
+      const R_xlen_t src=x+static_cast<R_xlen_t>(nr)*y;
+      double m[9]; bool active=false;
+      for(int j=0;j<nm;++j) {m[j]=g[src+G*j]; active=active || (positive ? m[j]>0 : m[j]!=0);}
+      if(!active) continue;
+      double sd=15*s/std::sqrt(counts[src]);
+      if(sd<sdmin) sd=sdmin; if(sd>sdmax) sd=sdmax;
+      const int i=std::min(nk-1,static_cast<int>(std::round(sd/d)));
+      const int h=(std::sqrt(kl[i])-1)/2,L=2*h+1;
+      const double* kp=kern+static_cast<int>(ki[i])-1;
+      const int cx=x+pad,cy=y+pad;
+      const int x0=std::max(0,cx-h),x1=std::min(orow-1,cx+h);
+      const int y0=std::max(lo,cy-h),y1=std::min(hi,cy+h);
+      for(int j=0;j<nm;++j) {
+        if(m[j]==0) continue;
+        double* plane=out+O*j;
+        for(int ry=y0;ry<=y1;++ry) {
+          double* dst=plane+static_cast<R_xlen_t>(orow)*ry;
+          for(int rx=x0;rx<=x1;++rx) {
+            // Original scalar kernel layout is x-major; moments use y-major.
+            const double a=nm==1 ? kp[(rx-cx+h)*L+ry-cy+h] : kp[(ry-cy+h)*L+rx-cx+h];
+            if(j==8) dst[rx]+=m[j]*(a*a); else dst[rx]+=m[j]*a;
           }
         }
       }
     }
   }
-
+};
+static void fastStampRun(NumericVector g, NumericMatrix counts, NumericVector out,int pad,int nm,double s,double sdmin,double sdmax,double d,int nkernels,NumericVector kern,NumericVector kernindex,NumericVector kernlength,bool positive,int nthreads) {
+  if(nthreads<1) stop("Invalid thread count");
+  int H=0; for(int i=0;i<nkernels;++i) H=std::max(H,static_cast<int>((std::sqrt(kernlength[i])-1)/2));
+  FastStampWorker worker(g,counts,out,pad,nm,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,H,positive);
+  const int nc=counts.ncol()+2*pad;
+  if(nthreads==1 || nc<2) worker(0,nc);
+  else RcppParallel::parallelFor(0,nc,worker,std::max(1,nc/nthreads),nthreads);
+}
+// [[Rcpp::export]]
+NumericMatrix kde2stampxx(NumericMatrix map, NumericMatrix counts, int hmax, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength, int nthreads=1) {
+  NumericMatrix out(map.nrow()+2*hmax,map.ncol()+2*hmax);
+  fastStampRun(map,counts,out,hmax,1,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,true,nthreads);
   return out;
 }
-
-// Stamp one symmetric discrete kernel onto a grid, clipping at its edges.
-// Traverse source columns and contiguous destination rows for cache locality.
 // [[Rcpp::export]]
-NumericMatrix kde2stampClass(NumericMatrix map, NumericMatrix kernel) {
-  const int nr=map.nrow(), nc=map.ncol(), h=(kernel.nrow()-1)/2;
-  NumericMatrix out(nr,nc);
-  for(int y=0;y<nc;++y) for(int x=0;x<nr;++x) {
-    const double m=map(x,y);
-    if(m==0) continue;
-    for(int dy=std::max(-h,-y);dy<=std::min(h,nc-1-y);++dy)
-      for(int dx=std::max(-h,-x);dx<=std::min(h,nr-1-x);++dx)
-        out(x+dx,y+dy)+=m*kernel(dx+h,dy+h);
-  }
+NumericMatrix kde2stampSigned(NumericMatrix map, NumericMatrix counts, int hmax, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength, int nthreads=1) {
+  NumericMatrix out(map.nrow()+2*hmax,map.ncol()+2*hmax);
+  fastStampRun(map,counts,out,hmax,1,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,false,nthreads);
   return out;
 }
-
-// Signed variant for transport; original density routine is unchanged.
-// [[Rcpp::export]]
-NumericMatrix kde2stampSigned(NumericMatrix map, NumericMatrix counts, int hmax, double s, double sdmin, double sdmax, double d, int nkernels,
-                    NumericVector kern, NumericVector kernindex, NumericVector kernlength) {
-
-  int nx = map(_,1).size();
-  int ny = map(1,_).size();
-  NumericMatrix out(nx+2*hmax,ny+2*hmax);
-
-  for (int ix = 0; ix<nx; ix++) {
-    for (int iy = 0; iy<ny; iy++) {
-      if (map(ix,iy)!=0) {
-        double sdpixel = 15*s/sqrt(counts(ix,iy));
-        if (sdpixel<sdmin) sdpixel=sdmin;
-        if (sdpixel>sdmax) sdpixel=sdmax;
-        int i = round(sdpixel/d);
-        if (i>=nkernels) i = nkernels-1;
-        int h = (sqrt(kernlength[i])-1)/2;
-        int k = kernindex[i]-1;
-        for (int rx = ix+hmax-h; rx<=ix+hmax+h; rx++) {
-          for (int ry = iy+hmax-h; ry<=iy+hmax+h; ry++) {
-            out(rx,ry) = out(rx,ry)+map(ix,iy)*kern[k++];
-          }
-        }
-      }
-    }
-  }
-
-  return out;
-}
-
-
-// Multi-channel version of the original kdefast signed stamp. Crop directly
-// to the input grid, retaining the original x-major source traversal.
-// [[Rcpp::export]]
-NumericVector kde2stampFastMoments(NumericVector g, NumericMatrix counts, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength) {
+static NumericVector fastMomentsSerial(NumericVector g, NumericMatrix counts, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength) {
   IntegerVector dim=g.attr("dim");
   const int nr=dim[0], nc=dim[1], nm=dim[2];
   if(nm!=9) stop("Expected nine moment channels");
@@ -121,6 +102,105 @@ NumericVector kde2stampFastMoments(NumericVector g, NumericMatrix counts, double
   }
   return out;
 }
+
+// Specialised nine-channel worker: contiguous kernel rows and separate Q loop.
+struct FastMomentsWorker : public RcppParallel::Worker {
+  const double *g,*counts,*kern,*ki,*kl;
+  double *out;
+  const int nr,nc,nk,H;
+  const double s,sdmin,sdmax,d;
+  const R_xlen_t G;
+  FastMomentsWorker(NumericVector a, NumericMatrix c, NumericVector o,double scale,double mn,double mx,double step,int nkernels,NumericVector k,NumericVector index,NumericVector length,int maxh):
+    g(a.begin()),counts(c.begin()),kern(k.begin()),ki(index.begin()),kl(length.begin()),out(o.begin()),nr(c.nrow()),nc(c.ncol()),nk(nkernels),H(maxh),s(scale),sdmin(mn),sdmax(mx),d(step),G(static_cast<R_xlen_t>(nr)*nc) {}
+  void operator()(std::size_t begin,std::size_t end) {
+    const int lo=static_cast<int>(begin),hi=static_cast<int>(end)-1;
+    for(int x=0;x<nr;++x) for(int y=std::max(0,lo-H);y<=std::min(nc-1,hi+H);++y) {
+      const R_xlen_t src=x+static_cast<R_xlen_t>(nr)*y;
+      double m[9]; bool active=false;
+      for(int j=0;j<9;++j) {m[j]=g[src+G*j]; active=active || m[j]!=0;}
+      if(!active) continue;
+      double sd=15*s/std::sqrt(counts[src]);
+      if(sd<sdmin) sd=sdmin; if(sd>sdmax) sd=sdmax;
+      const int i=std::min(nk-1,static_cast<int>(std::round(sd/d)));
+      const int h=(std::sqrt(kl[i])-1)/2,L=2*h+1;
+      const double* kp=kern+static_cast<int>(ki[i])-1;
+      const int x0=std::max(0,x-h),x1=std::min(nr-1,x+h);
+      const int y0=std::max(lo,y-h),y1=std::min(hi,y+h);
+      for(int j=0;j<9;++j) {
+        if(m[j]==0) continue;
+        double* plane=out+G*j;
+        for(int ry=y0;ry<=y1;++ry) {
+          double* dst=plane+static_cast<R_xlen_t>(nr)*ry;
+          const double* row=kp+(ry-y+h)*L;
+          if(j==8) {
+            for(int rx=x0;rx<=x1;++rx) {double a=row[rx-x+h]; dst[rx]+=m[j]*(a*a);}
+          } else {
+            for(int rx=x0;rx<=x1;++rx) dst[rx]+=m[j]*row[rx-x+h];
+          }
+        }
+      }
+    }
+  }
+};
+// [[Rcpp::export]]
+NumericVector kde2stampFastMoments(NumericVector g, NumericMatrix counts, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength, int nthreads=1) {
+  IntegerVector dim=g.attr("dim"); if(dim[2]!=9) stop("Expected nine moment channels");
+  if(nthreads<1) stop("Invalid thread count");
+  if(nthreads==1 || counts.ncol()<2) return fastMomentsSerial(g,counts,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength);
+  NumericVector out(g.size()); out.attr("dim")=dim;
+  int H=0; for(int i=0;i<nkernels;++i) H=std::max(H,static_cast<int>((std::sqrt(kernlength[i])-1)/2));
+  FastMomentsWorker worker(g,counts,out,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,H);
+  const int nc=counts.ncol();
+  RcppParallel::parallelFor(0,nc,worker,std::max(1,nc/nthreads),nthreads);
+  return out;
+}
+
+
+
+
+// Each task owns disjoint output columns; visit source pixels in original order.
+struct ClassStampWorker : public RcppParallel::Worker {
+  const RcppParallel::RMatrix<double> map, kernel;
+  RcppParallel::RMatrix<double> out;
+  const int nr,nc,h;
+  ClassStampWorker(NumericMatrix m, NumericMatrix k, NumericMatrix o):
+    map(m),kernel(k),out(o),nr(m.nrow()),nc(m.ncol()),h((k.nrow()-1)/2) {}
+  void operator()(std::size_t begin, std::size_t end) {
+    const int lo=static_cast<int>(begin), hi=static_cast<int>(end)-1;
+    for(int y=std::max(0,lo-h);y<=std::min(nc-1,hi+h);++y) {
+      const int d0=std::max(-h,lo-y), d1=std::min(h,hi-y);
+      for(int x=0;x<nr;++x) {
+        const double m=map(x,y); if(m==0) continue;
+        const int x0=std::max(-h,-x), x1=std::min(h,nr-1-x);
+        for(int dy=d0;dy<=d1;++dy)
+          for(int dx=x0;dx<=x1;++dx)
+            out(x+dx,y+dy)+=m*kernel(dx+h,dy+h);
+      }
+    }
+  }
+};
+// [[Rcpp::export]]
+NumericMatrix kde2stampClass(NumericMatrix map, NumericMatrix kernel, int nthreads=1) {
+  const int nr=map.nrow(), nc=map.ncol();
+  if(nthreads<1) stop("Invalid thread count");
+  NumericMatrix out(nr,nc);
+  ClassStampWorker worker(map,kernel,out);
+  if(nthreads==1 || nc<2) worker(0,nc);
+  else {
+    // Coarse stripes limit redundant source scans at task boundaries.
+    const std::size_t grain=std::max(1,nc/nthreads);
+    RcppParallel::parallelFor(0,nc,worker,grain,nthreads);
+  }
+  return out;
+}
+
+// Signed variant for transport; original density routine is unchanged.
+
+
+
+// Multi-channel version of the original kdefast signed stamp. Crop directly
+// to the input grid, retaining the original x-major source traversal.
+
 
 // Shared binning implementation. A null mask avoids allocating selected grids.
 static List momentGridImpl(NumericMatrix x, NumericMatrix values, IntegerVector sel, const int* mask, double xmin, double ymin, double dx, int nr, int nc) {
@@ -197,27 +277,41 @@ List kde2ClassGrids(IntegerVector cells, IntegerVector group, NumericVector w, i
   return out;
 }
 
-// Two clipped one-dimensional stamps, using the exact separable factors.
+// Independent columns in pass one; independent destination columns in pass two.
+struct SepWorker : public RcppParallel::Worker {
+  const RcppParallel::RMatrix<double> src;
+  RcppParallel::RMatrix<double> dst;
+  const RcppParallel::RVector<double> k;
+  const int nr,nc,h;
+  const bool first;
+  SepWorker(NumericMatrix a, NumericMatrix b, NumericVector kernel, bool f):
+    src(a),dst(b),k(kernel),nr(a.nrow()),nc(a.ncol()),h((kernel.size()-1)/2),first(f) {}
+  void operator()(std::size_t begin, std::size_t end) {
+    for(std::size_t j=begin;j<end;++j) {
+      const int y=static_cast<int>(j);
+      if(first) {
+        for(int x=0;x<nr;++x) {
+          const double m=src(x,y); if(m==0) continue;
+          for(int dx=std::max(-h,-x);dx<=std::min(h,nr-1-x);++dx)
+            dst(x+dx,y)+=m*k[dx+h];
+        }
+      } else {
+        // Ascending source columns preserve the original addition order.
+        for(int sy=std::max(0,y-h);sy<=std::min(nc-1,y+h);++sy) {
+          const double a=k[y-sy+h];
+          for(int x=0;x<nr;++x) dst(x,y)+=src(x,sy)*a;
+        }
+      }
+    }
+  }
+};
 // [[Rcpp::export]]
-NumericMatrix kde2stampSeparable(NumericMatrix map, NumericVector kx, NumericVector ky) {
-  const int nr=map.nrow(), nc=map.ncol(), h=(kx.size()-1)/2;
+NumericMatrix kde2stampSeparable(NumericMatrix map, NumericVector kx, NumericVector ky, int nthreads=1) {
+  const int nr=map.nrow(), nc=map.ncol();
+  if(kx.size()<1 || kx.size()%2!=1 || ky.size()!=kx.size() || nthreads<1) stop("Invalid separable convolution inputs");
   NumericMatrix tmp(nr,nc), out(nr,nc);
-  for(int y=0;y<nc;++y) {
-    const double* src=map.begin()+static_cast<R_xlen_t>(nr)*y;
-    double* dst=tmp.begin()+static_cast<R_xlen_t>(nr)*y;
-    for(int x=0;x<nr;++x) {
-      const double m=src[x]; if(m==0) continue;
-      for(int dx=std::max(-h,-x);dx<=std::min(h,nr-1-x);++dx)
-        dst[x+dx]+=m*kx[dx+h];
-    }
-  }
-  for(int y=0;y<nc;++y) {
-    const double* src=tmp.begin()+static_cast<R_xlen_t>(nr)*y;
-    for(int dy=std::max(-h,-y);dy<=std::min(h,nc-1-y);++dy) {
-      double* dst=out.begin()+static_cast<R_xlen_t>(nr)*(y+dy);
-      const double a=ky[dy+h];
-      for(int x=0;x<nr;++x) dst[x]+=src[x]*a;
-    }
-  }
+  SepWorker first(map,tmp,kx,true), second(tmp,out,ky,false);
+  if(nthreads==1 || nc<2) { first(0,nc); second(0,nc); }
+  else { RcppParallel::parallelFor(0,nc,first,1,nthreads); RcppParallel::parallelFor(0,nc,second,1,nthreads); }
   return out;
 }
