@@ -4,6 +4,7 @@
 #'
 #' @importFrom pracma meshgrid
 #' @importFrom Rcpp sourceCpp
+#' @importFrom RcppParallel RcppParallelLibs
 #' @importFrom FNN knn.dist
 #' @importFrom graphics rasterImage text par
 #' @importFrom stats setNames

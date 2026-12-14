@@ -93,6 +93,7 @@ export(writehdf5)
 importFrom(FNN,knn.dist)
 importFrom(MASS,mvrnorm)
 importFrom(Rcpp,sourceCpp)
+importFrom(RcppParallel,RcppParallelLibs)
 importFrom(bit64,
   as.integer64,
   is.integer64,
