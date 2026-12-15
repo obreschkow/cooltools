@@ -49,16 +49,16 @@ kde2(
 \item{algorithm}{integer value or character string specifying the smoothing algorithm:
 \itemize{
   \item \code{"histogram"} (0): No smoothing; direct particle binning onto the pixel grid.
-  \item \code{"gaussian"} (1): Fixed smoothing with a spatially constant Gaussian bandwidth.
-  \item \code{"local"} (2): Adaptive smoothing based on 2D single-pixel density (effective particle count within each pixel).
-  \item \code{"regional"} (3): Adaptive smoothing based on 2D neighbourhood density (effective particle count within expanding square neighbourhoods).
-  \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances in the full input coordinate space).
+  \item \code{"gaussian"} (1): Fixed smoothing based on the global 2D effective particle density; a spatially constant Gaussian bandwidth.
+  \item \code{"local"} (2): Adaptive smoothing based on 2D single-pixel density; an ultra-fast approximation when many particles occupy each pixel in the regions of interest.
+  \item \code{"regional"} (3): Adaptive smoothing based on 2D neighbourhood density (expanding square neighbourhoods); robust to low pixel occupancy and largely independent of grid resolution.
+  \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space.
   \item \code{"manual"} (5): Custom particle-dependent smoothing with Gaussian bandwidths specified by \code{sigma}.
 }}
 
 \item{probability}{logical flag. If TRUE, the output density field is normalized such that \code{sum(field)*dpixel^2=1}. If FALSE (default), \code{sum(field)*dpixel^2} equals the effective number of particles (or effective mass, if weights are given) within the output window, including particle fractions smoothed into the window and excluding particle fractions smoothed out of it. Transport fields use the same normalization as the full density field.}
 
-\item{neff}{Target neighbourhood population (including the source particle) for local, regional and knn. Default: \code{1+min(N-1,max(2,round(log10(N+1))))}, where N is the cropped particle count. Local and regional use effective weighted counts; knn uses ordinary counts, rounding the target to an integer and clipping the other-neighbour rank to the available sample. Must be finite and at least one. Regional uses the maximum bandwidth if the target is not reached.}
+\item{neff}{Target neighbourhood population (including the source particle) for gaussian, local, regional and knn. Default: \code{1+min(N-1,max(2,round(log10(N+1))))}, where N is the cropped particle count. Gaussian, local and regional use effective weighted counts; knn uses ordinary counts, rounding the target to an integer and clipping the other-neighbour rank to the available sample. Must be finite and at least one. Regional uses the maximum bandwidth if the target is not reached.}
 
 \item{dx}{optional pixel width in coordinate units. Mutually exclusive with \code{n}. Upper grid edges are extended if necessary to preserve \code{dx} exactly.}
 
@@ -128,7 +128,7 @@ The kernels include the inverse pixel area, such that the integral of the densit
 
 In practice, the kernels are discretized, truncated and normalized on the pixel grid. Depending on the algorithm, particles are assigned individual bandwidths or share bandwidths associated with their grid pixels.
 
-\strong{Adaptive bandwidth estimation}
+\strong{Bandwidth estimation}
 
 For weighted particles, the effective particle count within a neighbourhood is defined as
 
@@ -136,11 +136,21 @@ For weighted particles, the effective particle count within a neighbourhood is d
 
 This quantity equals the ordinary particle count for equal weights and decreases with increasing inequality of the weights. It is invariant under a common rescaling of all weights.
 
-Local and regional estimate bandwidths using only the first two coordinates; knn uses all input dimensions. All algorithms return a two-dimensional density field.
+Gaussian, local and regional estimate bandwidths using only the first two coordinates; knn uses all input dimensions. All algorithms return a two-dimensional density field.
+
+Gaussian, local and regional share a common smoothing principle: the bandwidth is proportional to the radius of a circle containing the target effective population at the estimated surface density. They differ in the spatial scale on which that density is estimated.
+
+The gaussian algorithm uses the global effective particle count within the padded computational window (including particles outside the output window that can contribute to it). For window area A, target population N_star and smoothing factor s, the constant bandwidth before clipping is
+
+\deqn{\sigma=3.5s\sqrt{A N_\star/(\pi N_{\rm eff})}.}{sigma = 3.5*s*sqrt(A*N_star/(pi*N_eff)).}
+
+This bandwidth is largely independent of pixel resolution but depends on the chosen spatial limits. For a uniform, well-sampled distribution it agrees with the continuous-density limit of local and regional.
 
 The local algorithm assumes uniform surface density within each occupied pixel of width Delta and estimates the bandwidth for target population N_star as
 
 \deqn{\sigma=3.5s\Delta\sqrt{N_\star/(\pi N_{\rm eff})}.}{sigma = 3.5*s*Delta*sqrt(N_star/(pi*N_eff)).}
+
+Local is particularly fast but becomes resolution dependent when occupied pixels contain only one or a few particles.
 
 The regional algorithm instead evaluates the effective particle count within centred square neighbourhoods of increasing half-width r,
 
@@ -254,7 +264,7 @@ This quantity accounts for both unequal particle weights and unequal kernel cont
 
 The effective particle number is invariant under a common rescaling of the particle weights and under probability normalization. Reflected particle images are counted as separate contributions.
 
-Note that this output diagnostic differs from the input parameter \code{neff}, which specifies the target effective particle count for adaptive bandwidth estimation.
+Note that this output diagnostic differs from the input parameter \code{neff}, which specifies the target effective particle count for bandwidth estimation.
 
 \strong{Masked transport}
 
@@ -305,18 +315,20 @@ x = rbind(cbind(array(rep(runif(n,-1,1),2),c(n,2)),array(0,c(n,d-2))),
 # Grid total projected probability density
 npixels = 500 # number of pixels along a grid side
 q = midseq(-3,3,npixels)
-f1 = outer(dnorm(q),dnorm(q),'*')/3+outer(dunif(q),dunif(q),'*')/3
+finput = outer(dnorm(q),dnorm(q),'*')/3+outer(dunif(q),dunif(q),'*')/3
 q = seq(round(npixels/3),round(npixels*2/3))
-f1[q+npixels*(q-1)] = f1[q+npixels*(q-1)]+(npixels/6)^2/length(q)/3
+finput[q+npixels*(q-1)] = finput[q+npixels*(q-1)]+(npixels/6)^2/length(q)/3
 
 # Recover 2D projected probability density from 3D point sample using different methods
-f2 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='histogram',
+f0 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm=0,
           probability=TRUE)$field
-f3 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='local',
+f1 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm=1,
           probability=TRUE)$field
-f4 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='knn',
+f2 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm=2,
           probability=TRUE)$field
-f5 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='regional',
+f3 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm=3,
+          probability=TRUE)$field
+f4 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm=4,
           probability=TRUE)$field
 
 # Plot the 2D fields
@@ -326,11 +338,12 @@ img = function(f,x,y,title) {
 }
 oldpar = graphics::par(mar=rep(0.1,4))
 nplot(c(0,3),c(0,2),asp=1)
-img(f1,0,1,'Input pdf')
-img(f2,1,1,'Random sample ("histogram")')
-img(f3,0,0,'Recovered pdf ("local")')
-img(f4,1,0,'Recovered pdf ("knn")')
-img(f5,2,1,'Recovered pdf ("regional")')
+img(finput,0,1,'Input pdf')
+img(f0,1,1,'Random sample ("histogram")')
+img(f1,2,1,'Recovered pdf ("gaussian")')
+img(f2,0,0,'Recovered pdf ("local")')
+img(f3,1,0,'Recovered pdf ("regional")')
+img(f4,2,0,'Recovered pdf ("knn")')
 graphics::par(oldpar)
 
 # Transport example: rotating particle distribution
