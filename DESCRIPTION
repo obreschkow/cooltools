@@ -1,7 +1,7 @@
 Package: cooltools
 Type: Package
 Title: Practical Tools for Scientific Computation and Visualisation
-Version: 2.38
+Version: 2.39
 Authors@R: 
     c(person(given = "Danail",
              family = "Obreschkow",
@@ -25,7 +25,6 @@ Imports:
     randtoolbox,
     Rcpp,
     RcppParallel,
-    FNN,
     gitcreds,
     shape,
     pak
@@ -34,7 +33,9 @@ Suggests:
     hdf5r
 LinkingTo:
     Rcpp,
-    RcppParallel
+    RcppParallel,
+    RcppEigen,
+    BH
 License: GPL-3
 Encoding: UTF-8
 LazyData: true

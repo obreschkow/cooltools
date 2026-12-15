@@ -15,7 +15,7 @@ kde2(
   sigma.min = 0,
   sigma.max = Inf,
   reflect = "",
-  algorithm = "kdenn",
+  algorithm = "knn",
   probability = FALSE,
   neff = NULL,
   dx = NULL,
@@ -26,7 +26,7 @@ kde2(
 )
 }
 \arguments{
-\item{x}{N-by-D matrix of particle coordinates (D >= 2). The density and transport fields are evaluated in the plane of the first two coordinates. Higher-dimensional coordinates are used for bandwidth estimation by the kdenn algorithm. A numeric vector is also accepted for backward compatibility.}
+\item{x}{N-by-D matrix of particle coordinates (D >= 2). The density and transport fields are evaluated in the plane of the first two coordinates. Higher-dimensional coordinates are used for bandwidth estimation by the knn algorithm. A numeric vector is also accepted for backward compatibility.}
 
 \item{w}{optional N-element vector of non-negative particle weights. If NULL, all particles have unit weight.}
 
@@ -48,23 +48,23 @@ kde2(
 
 \item{algorithm}{integer value or character string specifying the smoothing algorithm:
 \itemize{
-  \item \code{"basic"} (0): basic nearest-neighbour gridding without smoothing.
-  \item \code{"blur"} (1): simple Gaussian smoothing of the gridded density field using a spatially constant bandwidth.
-  \item \code{"kdefast"} (2): fast adaptive two-dimensional smoothing method that ignores higher-dimensional information and assigns a bandwidth to each occupied pixel based on its effective particle count. The bandwidth is inversely proportional to the square root of this count. For equal weights, the effective particle count reduces to the ordinary particle count.
-  \item \code{"kdenn"} (3): adaptive kernel density estimator that uses D-dimensional nearest-neighbour separations to determine the smoothing bandwidth of each particle individually. This is generally the slowest method, but is particularly useful for resolving structures of different intrinsic dimensionalities.
-  \item \code{"manual"} (4): smooths each particle individually using a Gaussian kernel with a particle-dependent standard deviation specified by \code{sigma}.
-  \item \code{"adaptive"} (5): fast adaptive two-dimensional kernel density estimator that determines local bandwidths from effective particle counts within centred square neighbourhoods using summed-area tables. This method approximates the two-dimensional kdenn prescription without explicitly computing nearest-neighbour distances.
+  \item \code{"histogram"} (0): No smoothing; direct particle binning onto the pixel grid.
+  \item \code{"gaussian"} (1): Fixed smoothing with a spatially constant Gaussian bandwidth.
+  \item \code{"local"} (2): Adaptive smoothing based on 2D single-pixel density (effective particle count within each pixel).
+  \item \code{"regional"} (3): Adaptive smoothing based on 2D neighbourhood density (effective particle count within expanding square neighbourhoods).
+  \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances in the full input coordinate space).
+  \item \code{"manual"} (5): Custom particle-dependent smoothing with Gaussian bandwidths specified by \code{sigma}.
 }}
 
 \item{probability}{logical flag. If TRUE, the output density field is normalized such that \code{sum(field)*dpixel^2=1}. If FALSE (default), \code{sum(field)*dpixel^2} equals the effective number of particles (or effective mass, if weights are given) within the output window, including particle fractions smoothed into the window and excluding particle fractions smoothed out of it. Transport fields use the same normalization as the full density field.}
 
-\item{neff}{optional positive target effective particle count, including the source particle, for the adaptive algorithm. If NULL, the target is one plus the kdenn neighbour count, \code{k=min(N-1,max(2,round(log10(N+1))))}, for the cropped sample of N particles. The neighbourhood search interpolates the first crossing of the target effective count. Within a single pixel, a locally uniform surface density is assumed to estimate subpixel neighbourhood sizes. If no crossing occurs, the maximum bandwidth is used.}
+\item{neff}{Target neighbourhood population (including the source particle) for local, regional and knn. Default: \code{1+min(N-1,max(2,round(log10(N+1))))}, where N is the cropped particle count. Local and regional use effective weighted counts; knn uses ordinary counts, rounding the target to an integer and clipping the other-neighbour rank to the available sample. Must be finite and at least one. Regional uses the maximum bandwidth if the target is not reached.}
 
 \item{dx}{optional pixel width in coordinate units. Mutually exclusive with \code{n}. Upper grid edges are extended if necessary to preserve \code{dx} exactly.}
 
 \item{method}{character string specifying the convolution backend:
 \itemize{
-  \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including fast kernel stamping for kdefast and separable Gaussian convolution for adaptive where appropriate.
+  \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including fast kernel stamping for local and separable Gaussian convolution for regional where appropriate.
   \item \code{"direct"}: uses direct spatial convolution.
   \item \code{"fft"}: uses Fourier-based convolution via EBImage.
 }
@@ -74,7 +74,7 @@ The backends use the same normalized discrete kernels, with Gaussian kernels tru
 
 \item{vmask}{optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.}
 
-\item{nthreads}{non-negative integer specifying the maximum number of threads for adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.}
+\item{nthreads}{non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.}
 }
 \value{
 Returns a list containing the following items:
@@ -136,11 +136,13 @@ For weighted particles, the effective particle count within a neighbourhood is d
 
 This quantity equals the ordinary particle count for equal weights and decreases with increasing inequality of the weights. It is invariant under a common rescaling of all weights.
 
-The kdefast algorithm determines the effective particle count separately for each occupied pixel and assigns a bandwidth proportional to
+Local and regional estimate bandwidths using only the first two coordinates; knn uses all input dimensions. All algorithms return a two-dimensional density field.
 
-\deqn{\sigma\propto N_{\rm eff}^{-1/2}.}{sigma is proportional to 1/sqrt(N_eff).}
+The local algorithm assumes uniform surface density within each occupied pixel of width Delta and estimates the bandwidth for target population N_star as
 
-The adaptive algorithm instead evaluates the effective particle count within centred square neighbourhoods of increasing half-width r,
+\deqn{\sigma=3.5s\Delta\sqrt{N_\star/(\pi N_{\rm eff})}.}{sigma = 3.5*s*Delta*sqrt(N_star/(pi*N_eff)).}
+
+The regional algorithm instead evaluates the effective particle count within centred square neighbourhoods of increasing half-width r,
 
 \deqn{N_{\rm eff}(r)=\frac{M(r)^2}{Q(r)},\qquad M(r)=\sum_{i\in S(r)}w_i,\qquad Q(r)=\sum_{i\in S(r)}w_i^2,}{N_eff(r) = M(r)^2/Q(r), where M(r) = sum(w) and Q(r) = sum(w^2) within the square.}
 
@@ -154,7 +156,9 @@ and the corresponding Gaussian bandwidth, before clipping and discretization, is
 
 \deqn{\sigma=3.5\,s\,r_{\rm circ}=\frac{7sr}{\sqrt{\pi}},}{sigma = 3.5*s*r_circ = 7*s*r/sqrt(pi),}
 
-where s is the smoothing parameter. This prescription approximates the two-dimensional kdenn bandwidth estimation while avoiding an explicit nearest-neighbour search.
+where s is the smoothing parameter. This prescription approximates the two-dimensional knn bandwidth estimation while avoiding an explicit nearest-neighbour search.
+
+The knn algorithm uses the distance to the kth other particle, with k determined by neff minus one. The existing bandwidth multipliers are 3.5 in two dimensions and 1.6 in higher dimensions. Weights do not affect the neighbour rank.
 
 \strong{Transport moments}
 
@@ -306,13 +310,13 @@ q = seq(round(npixels/3),round(npixels*2/3))
 f1[q+npixels*(q-1)] = f1[q+npixels*(q-1)]+(npixels/6)^2/length(q)/3
 
 # Recover 2D projected probability density from 3D point sample using different methods
-f2 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='basic',
+f2 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='histogram',
           probability=TRUE)$field
-f3 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdefast',
+f3 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='local',
           probability=TRUE)$field
-f4 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdenn',
+f4 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='knn',
           probability=TRUE)$field
-f5 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='adaptive',
+f5 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='regional',
           probability=TRUE)$field
 
 # Plot the 2D fields
@@ -323,10 +327,10 @@ img = function(f,x,y,title) {
 oldpar = graphics::par(mar=rep(0.1,4))
 nplot(c(0,3),c(0,2),asp=1)
 img(f1,0,1,'Input pdf')
-img(f2,1,1,'Random sample ("basic")')
-img(f3,0,0,'Recovered pdf ("kdefast")')
-img(f4,1,0,'Recovered pdf ("kdenn")')
-img(f5,2,1,'Recovered pdf ("adaptive")')
+img(f2,1,1,'Random sample ("histogram")')
+img(f3,0,0,'Recovered pdf ("local")')
+img(f4,1,0,'Recovered pdf ("knn")')
+img(f5,2,1,'Recovered pdf ("regional")')
 graphics::par(oldpar)
 
 # Transport example: rotating particle distribution
@@ -335,7 +339,7 @@ x = matrix(rnorm(2e4),ncol=2)
 v = cbind(-x[,2],x[,1])
 
 # Estimate density and transport fields, including masked transport
-g = kde2(x,n=100,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdefast',
+g = kde2(x,n=100,xlim=c(-3,3),ylim=c(-3,3),algorithm='local',
          v=v,vmask=x[,1]>0)
 
 # Display density, mean velocity field and coherence diagnostics

@@ -2,6 +2,7 @@
 // Generator token: 10BE3573-1514-4C36-9D1C-5A225CD40393
 
 #include "../inst/include/cooltools.h"
+#include <RcppEigen.h>
 #include <Rcpp.h>
 #include <string>
 #include <set>
@@ -25,6 +26,19 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type maxsigma(maxsigmaSEXP);
     Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
     rcpp_result_gen = Rcpp::wrap(kde2adaptiveBandwidth(m, q, target, maxsigma, nthreads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// naboParallel
+Rcpp::List naboParallel(Rcpp::NumericMatrix x, int k, int nthreads);
+RcppExport SEXP _cooltools_naboParallel(SEXP xSEXP, SEXP kSEXP, SEXP nthreadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type k(kSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(naboParallel(x, k, nthreads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -352,6 +366,51 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2AdaptiveClassOrder
+NumericVector kde2AdaptiveClassOrder(IntegerVector cells, NumericVector classes);
+RcppExport SEXP _cooltools_kde2AdaptiveClassOrder(SEXP cellsSEXP, SEXP classesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type cells(cellsSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type classes(classesSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2AdaptiveClassOrder(cells, classes));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2AdaptiveClassGrid
+NumericMatrix kde2AdaptiveClassGrid(NumericMatrix mass, NumericVector classes, double c, double area);
+RcppExport SEXP _cooltools_kde2AdaptiveClassGrid(SEXP massSEXP, SEXP classesSEXP, SEXP cSEXP, SEXP areaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type mass(massSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type classes(classesSEXP);
+    Rcpp::traits::input_parameter< double >::type c(cSEXP);
+    Rcpp::traits::input_parameter< double >::type area(areaSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2AdaptiveClassGrid(mass, classes, c, area));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2SelectCells
+List kde2SelectCells(NumericMatrix x, double xmin, double xmax, double ymin, double ymax, double dx, double dy, int nr, int nc);
+RcppExport SEXP _cooltools_kde2SelectCells(SEXP xSEXP, SEXP xminSEXP, SEXP xmaxSEXP, SEXP yminSEXP, SEXP ymaxSEXP, SEXP dxSEXP, SEXP dySEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< double >::type xmin(xminSEXP);
+    Rcpp::traits::input_parameter< double >::type xmax(xmaxSEXP);
+    Rcpp::traits::input_parameter< double >::type ymin(yminSEXP);
+    Rcpp::traits::input_parameter< double >::type ymax(ymaxSEXP);
+    Rcpp::traits::input_parameter< double >::type dx(dxSEXP);
+    Rcpp::traits::input_parameter< double >::type dy(dySEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2SelectCells(x, xmin, xmax, ymin, ymax, dx, dy, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -377,6 +436,7 @@ RcppExport SEXP _cooltools_RcppExport_registerCCallable() {
 
 static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2adaptiveBandwidth", (DL_FUNC) &_cooltools_kde2adaptiveBandwidth, 5},
+    {"_cooltools_naboParallel", (DL_FUNC) &_cooltools_naboParallel, 3},
     {"_cooltools_paircountxx", (DL_FUNC) &_cooltools_paircountxx, 3},
     {"_cooltools_paircountxy", (DL_FUNC) &_cooltools_paircountxy, 4},
     {"_cooltools_paircountxx1d", (DL_FUNC) &_cooltools_paircountxx1d, 3},
@@ -391,6 +451,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2BaseGrid", (DL_FUNC) &_cooltools_kde2BaseGrid, 6},
     {"_cooltools_kde2ClassGrids", (DL_FUNC) &_cooltools_kde2ClassGrids, 6},
     {"_cooltools_kde2stampSeparable", (DL_FUNC) &_cooltools_kde2stampSeparable, 4},
+    {"_cooltools_kde2AdaptiveClassOrder", (DL_FUNC) &_cooltools_kde2AdaptiveClassOrder, 2},
+    {"_cooltools_kde2AdaptiveClassGrid", (DL_FUNC) &_cooltools_kde2AdaptiveClassGrid, 4},
+    {"_cooltools_kde2SelectCells", (DL_FUNC) &_cooltools_kde2SelectCells, 9},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

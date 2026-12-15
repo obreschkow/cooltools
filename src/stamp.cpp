@@ -1,4 +1,5 @@
 #include <Rcpp.h>
+#include <unordered_set>
 #include <RcppParallel.h>
 // [[Rcpp::depends(RcppParallel)]]
 using namespace Rcpp;
@@ -314,4 +315,52 @@ NumericMatrix kde2stampSeparable(NumericMatrix map, NumericVector kx, NumericVec
   if(nthreads==1 || nc<2) { first(0,nc); second(0,nc); }
   else { RcppParallel::parallelFor(0,nc,first,1,nthreads); RcppParallel::parallelFor(0,nc,second,1,nthreads); }
   return out;
+}
+
+// First occurrence order is required for identical class accumulation.
+// [[Rcpp::export]]
+NumericVector kde2AdaptiveClassOrder(IntegerVector cells, NumericVector classes) {
+  std::unordered_set<double> seen;
+  std::vector<double> order;
+  for (R_xlen_t i=0; i<cells.size(); ++i) {
+    double c=classes[cells[i]];
+    if (seen.insert(c).second) order.push_back(c);
+  }
+  return wrap(order);
+}
+
+// Allocate only one class grid at a time, retaining the base mass sums.
+// [[Rcpp::export]]
+NumericMatrix kde2AdaptiveClassGrid(NumericMatrix mass, NumericVector classes, double c, double area) {
+  NumericMatrix out(mass.nrow(),mass.ncol());
+  for (R_xlen_t i=0; i<mass.size(); ++i)
+    if (classes[i]==c) out[i]=mass[i]/area;
+  return out;
+}
+
+// Select in original row order, with exactly the same boundary guard as kde2Cells.
+// Two scans permit exact-sized allocations without N-sized temporary logical arrays.
+// [[Rcpp::export]]
+List kde2SelectCells(NumericMatrix x, double xmin, double xmax, double ymin, double ymax, double dx, double dy, int nr, int nc) {
+  const int n=x.nrow();
+  const double *a=x.begin(), *b=a+n;
+  auto inside=[&](int i) { return a[i]>=xmin && a[i]<=xmax && b[i]>=ymin && b[i]<=ymax; };
+  int k=0;
+  for(int i=0;i<n;++i) if(inside(i)) ++k;
+  IntegerVector s(k), cells(k);
+  bool valid=true; int j=0;
+  for(int i=0;i<n;++i) if(inside(i)) {
+    s[j]=i+1;
+    if(valid) {
+      double u=(a[i]-xmin)/dx, v=(b[i]-ymin)/dy;
+      if(!std::isfinite(u)||!std::isfinite(v)||std::abs(u-std::round(u))<1e-10||std::abs(v-std::round(v))<1e-10) valid=false;
+      else {
+        int ix=std::max(0,std::min(nr-1,static_cast<int>(std::floor(u))));
+        int iy=std::max(0,std::min(nc-1,static_cast<int>(std::floor(v))));
+        cells[j]=ix+nr*iy;
+      }
+    }
+    ++j;
+  }
+  return List::create(_["s"]=s,_["cells"]=valid ? static_cast<SEXP>(cells) : R_NilValue);
 }

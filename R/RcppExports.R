@@ -5,6 +5,10 @@ kde2adaptiveBandwidth <- function(m, q, target, maxsigma, nthreads = 1L) {
     .Call('_cooltools_kde2adaptiveBandwidth', PACKAGE = 'cooltools', m, q, target, maxsigma, nthreads)
 }
 
+naboParallel <- function(x, k, nthreads = 1L) {
+    .Call('_cooltools_naboParallel', PACKAGE = 'cooltools', x, k, nthreads)
+}
+
 paircountxx <- function(x, dr, rmax) {
     .Call('_cooltools_paircountxx', PACKAGE = 'cooltools', x, dr, rmax)
 }
@@ -59,6 +63,18 @@ kde2ClassGrids <- function(cells, group, w, nr, nc, ng) {
 
 kde2stampSeparable <- function(map, kx, ky, nthreads = 1L) {
     .Call('_cooltools_kde2stampSeparable', PACKAGE = 'cooltools', map, kx, ky, nthreads)
+}
+
+kde2AdaptiveClassOrder <- function(cells, classes) {
+    .Call('_cooltools_kde2AdaptiveClassOrder', PACKAGE = 'cooltools', cells, classes)
+}
+
+kde2AdaptiveClassGrid <- function(mass, classes, c, area) {
+    .Call('_cooltools_kde2AdaptiveClassGrid', PACKAGE = 'cooltools', mass, classes, c, area)
+}
+
+kde2SelectCells <- function(x, xmin, xmax, ymin, ymax, dx, dy, nr, nc) {
+    .Call('_cooltools_kde2SelectCells', PACKAGE = 'cooltools', x, xmin, xmax, ymin, ymax, dx, dy, nr, nc)
 }
 
 # Register entry points for exported C++ functions

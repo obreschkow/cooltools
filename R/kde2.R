@@ -5,11 +5,10 @@
 #' @importFrom pracma meshgrid
 #' @importFrom Rcpp sourceCpp
 #' @importFrom RcppParallel RcppParallelLibs
-#' @importFrom FNN knn.dist
 #' @importFrom graphics rasterImage text par
 #' @importFrom stats setNames
 #'
-#' @param x N-by-D matrix of particle coordinates (D >= 2). The density and transport fields are evaluated in the plane of the first two coordinates. Higher-dimensional coordinates are used for bandwidth estimation by the kdenn algorithm. A numeric vector is also accepted for backward compatibility.
+#' @param x N-by-D matrix of particle coordinates (D >= 2). The density and transport fields are evaluated in the plane of the first two coordinates. Higher-dimensional coordinates are used for bandwidth estimation by the knn algorithm. A numeric vector is also accepted for backward compatibility.
 #' @param w optional N-element vector of non-negative particle weights. If NULL, all particles have unit weight.
 #' @param n number of pixels along the x-axis (default 300 if neither n nor dx is supplied).
 #' @param xlim 2-element vector specifying the x-range.
@@ -21,19 +20,19 @@
 #' @param reflect vector of strings c('left','right','bottom','top') specifying the edges where particles should be reflected to prevent density from leaking outside the window.
 #' @param algorithm integer value or character string specifying the smoothing algorithm:
 #' \itemize{
-#'   \item \code{"basic"} (0): basic nearest-neighbour gridding without smoothing.
-#'   \item \code{"blur"} (1): simple Gaussian smoothing of the gridded density field using a spatially constant bandwidth.
-#'   \item \code{"kdefast"} (2): fast adaptive two-dimensional smoothing method that ignores higher-dimensional information and assigns a bandwidth to each occupied pixel based on its effective particle count. The bandwidth is inversely proportional to the square root of this count. For equal weights, the effective particle count reduces to the ordinary particle count.
-#'   \item \code{"kdenn"} (3): adaptive kernel density estimator that uses D-dimensional nearest-neighbour separations to determine the smoothing bandwidth of each particle individually. This is generally the slowest method, but is particularly useful for resolving structures of different intrinsic dimensionalities.
-#'   \item \code{"manual"} (4): smooths each particle individually using a Gaussian kernel with a particle-dependent standard deviation specified by \code{sigma}.
-#'   \item \code{"adaptive"} (5): fast adaptive two-dimensional kernel density estimator that determines local bandwidths from effective particle counts within centred square neighbourhoods using summed-area tables. This method approximates the two-dimensional kdenn prescription without explicitly computing nearest-neighbour distances.
+#'   \item \code{"histogram"} (0): No smoothing; direct particle binning onto the pixel grid.
+#'   \item \code{"gaussian"} (1): Fixed smoothing with a spatially constant Gaussian bandwidth.
+#'   \item \code{"local"} (2): Adaptive smoothing based on 2D single-pixel density (effective particle count within each pixel).
+#'   \item \code{"regional"} (3): Adaptive smoothing based on 2D neighbourhood density (effective particle count within expanding square neighbourhoods).
+#'   \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances in the full input coordinate space).
+#'   \item \code{"manual"} (5): Custom particle-dependent smoothing with Gaussian bandwidths specified by \code{sigma}.
 #' }
 #' @param probability logical flag. If TRUE, the output density field is normalized such that \code{sum(field)*dpixel^2=1}. If FALSE (default), \code{sum(field)*dpixel^2} equals the effective number of particles (or effective mass, if weights are given) within the output window, including particle fractions smoothed into the window and excluding particle fractions smoothed out of it. Transport fields use the same normalization as the full density field.
-#' @param neff optional positive target effective particle count, including the source particle, for the adaptive algorithm. If NULL, the target is one plus the kdenn neighbour count, \code{k=min(N-1,max(2,round(log10(N+1))))}, for the cropped sample of N particles. The neighbourhood search interpolates the first crossing of the target effective count. Within a single pixel, a locally uniform surface density is assumed to estimate subpixel neighbourhood sizes. If no crossing occurs, the maximum bandwidth is used.
+#' @param neff Target neighbourhood population (including the source particle) for local, regional and knn. Default: \code{1+min(N-1,max(2,round(log10(N+1))))}, where N is the cropped particle count. Local and regional use effective weighted counts; knn uses ordinary counts, rounding the target to an integer and clipping the other-neighbour rank to the available sample. Must be finite and at least one. Regional uses the maximum bandwidth if the target is not reached.
 #' @param dx optional pixel width in coordinate units. Mutually exclusive with \code{n}. Upper grid edges are extended if necessary to preserve \code{dx} exactly.
 #' @param method character string specifying the convolution backend:
 #' \itemize{
-#'   \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including fast kernel stamping for kdefast and separable Gaussian convolution for adaptive where appropriate.
+#'   \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including fast kernel stamping for local and separable Gaussian convolution for regional where appropriate.
 #'   \item \code{"direct"}: uses direct spatial convolution.
 #'   \item \code{"fft"}: uses Fourier-based convolution via EBImage.
 #' }
@@ -41,7 +40,7 @@
 #' @param v optional numeric N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite velocity pairs are excluded from transport estimation but not from density or bandwidth estimation. If NULL, no transport fields are calculated.
 #' @param vmask optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.
 #'
-#' @param nthreads non-negative integer specifying the maximum number of threads for adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.
+#' @param nthreads non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.
 #' @details
 #'
 #' \strong{Kernel density estimation}
@@ -64,11 +63,13 @@
 #'
 #' This quantity equals the ordinary particle count for equal weights and decreases with increasing inequality of the weights. It is invariant under a common rescaling of all weights.
 #'
-#' The kdefast algorithm determines the effective particle count separately for each occupied pixel and assigns a bandwidth proportional to
+#' Local and regional estimate bandwidths using only the first two coordinates; knn uses all input dimensions. All algorithms return a two-dimensional density field.
 #'
-#' \deqn{\sigma\propto N_{\rm eff}^{-1/2}.}{sigma is proportional to 1/sqrt(N_eff).}
+#' The local algorithm assumes uniform surface density within each occupied pixel of width Delta and estimates the bandwidth for target population N_star as
 #'
-#' The adaptive algorithm instead evaluates the effective particle count within centred square neighbourhoods of increasing half-width r,
+#' \deqn{\sigma=3.5s\Delta\sqrt{N_\star/(\pi N_{\rm eff})}.}{sigma = 3.5*s*Delta*sqrt(N_star/(pi*N_eff)).}
+#'
+#' The regional algorithm instead evaluates the effective particle count within centred square neighbourhoods of increasing half-width r,
 #'
 #' \deqn{N_{\rm eff}(r)=\frac{M(r)^2}{Q(r)},\qquad M(r)=\sum_{i\in S(r)}w_i,\qquad Q(r)=\sum_{i\in S(r)}w_i^2,}{N_eff(r) = M(r)^2/Q(r), where M(r) = sum(w) and Q(r) = sum(w^2) within the square.}
 #'
@@ -82,7 +83,9 @@
 #'
 #' \deqn{\sigma=3.5\,s\,r_{\rm circ}=\frac{7sr}{\sqrt{\pi}},}{sigma = 3.5*s*r_circ = 7*s*r/sqrt(pi),}
 #'
-#' where s is the smoothing parameter. This prescription approximates the two-dimensional kdenn bandwidth estimation while avoiding an explicit nearest-neighbour search.
+#' where s is the smoothing parameter. This prescription approximates the two-dimensional knn bandwidth estimation while avoiding an explicit nearest-neighbour search.
+#'
+#' The knn algorithm uses the distance to the kth other particle, with k determined by neff minus one. The existing bandwidth multipliers are 3.5 in two dimensions and 1.6 in higher dimensions. Weights do not affect the neighbour rank.
 #'
 #' \strong{Transport moments}
 #'
@@ -273,13 +276,13 @@
 #' f1[q+npixels*(q-1)] = f1[q+npixels*(q-1)]+(npixels/6)^2/length(q)/3
 #'
 #' # Recover 2D projected probability density from 3D point sample using different methods
-#' f2 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='basic',
+#' f2 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='histogram',
 #'           probability=TRUE)$field
-#' f3 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdefast',
+#' f3 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='local',
 #'           probability=TRUE)$field
-#' f4 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdenn',
+#' f4 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='knn',
 #'           probability=TRUE)$field
-#' f5 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='adaptive',
+#' f5 = kde2(x,n=npixels,xlim=c(-3,3),ylim=c(-3,3),algorithm='regional',
 #'           probability=TRUE)$field
 #'
 #' # Plot the 2D fields
@@ -290,10 +293,10 @@
 #' oldpar = graphics::par(mar=rep(0.1,4))
 #' nplot(c(0,3),c(0,2),asp=1)
 #' img(f1,0,1,'Input pdf')
-#' img(f2,1,1,'Random sample ("basic")')
-#' img(f3,0,0,'Recovered pdf ("kdefast")')
-#' img(f4,1,0,'Recovered pdf ("kdenn")')
-#' img(f5,2,1,'Recovered pdf ("adaptive")')
+#' img(f2,1,1,'Random sample ("histogram")')
+#' img(f3,0,0,'Recovered pdf ("local")')
+#' img(f4,1,0,'Recovered pdf ("knn")')
+#' img(f5,2,1,'Recovered pdf ("regional")')
 #' graphics::par(oldpar)
 #'
 #' # Transport example: rotating particle distribution
@@ -302,7 +305,7 @@
 #' v = cbind(-x[,2],x[,1])
 #'
 #' # Estimate density and transport fields, including masked transport
-#' g = kde2(x,n=100,xlim=c(-3,3),ylim=c(-3,3),algorithm='kdefast',
+#' g = kde2(x,n=100,xlim=c(-3,3),ylim=c(-3,3),algorithm='local',
 #'          v=v,vmask=x[,1]>0)
 #'
 #' # Display density, mean velocity field and coherence diagnostics
@@ -325,7 +328,7 @@
 #' @export
 kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
                 smoothing = 1, sigma=NULL, sigma.min=0, sigma.max=Inf,
-                reflect='', algorithm='kdenn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=1L) {
+                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=1L) {
 
   if (length(nthreads)!=1L || !is.numeric(nthreads) || !is.finite(nthreads) || nthreads<0 || nthreads>.Machine$integer.max || nthreads!=floor(nthreads)) stop("nthreads must be a non-negative integer.")
   nthreads = as.integer(nthreads)
@@ -367,8 +370,8 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     if (is.null(ylim)) ylim=range(x[,2])+c(-0.5,0.5)
   }
   if (is.numeric(algorithm)) {
-    if (algorithm < 0 || algorithm > 5) stop('Invalid algorithm index.')
-    algorithm=c('basic','blur','kdefast','kdenn','manual','adaptive')[algorithm+1]
+    if (length(algorithm)!=1 || !is.finite(algorithm) || algorithm!=floor(algorithm) || algorithm < 0 || algorithm > 5) stop('Invalid algorithm index.')
+    algorithm=c('histogram','gaussian','local','regional','knn','manual')[algorithm+1]
   }
 
   # make grid spacing and tweak y-range to contain an integer number of pixels
@@ -391,7 +394,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
   # Smooth one bandwidth class. Use the same Gaussian support as EBImage's
   # default gblur (three standard deviations on each side). The original
-  # kdefast kernels are supplied explicitly and retain their original support.
+  # local kernels are supplied explicitly and retain their original support.
   # Zero exterior values prevent circular wrap-around at the embedding edges.
   smooth.class = function(map, sigma, kernel=NULL, reference=map) {
     if (sigma<=0) return(map)
@@ -404,9 +407,9 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       G = as.double(nrow(map)+2*hh)*(ncol(map)+2*hh)
       backend = if (as.double(sum(reference!=0))*(2*hh+1)^2<8*G*log2(G)) 'direct' else 'fft'
     }
-    # For adaptive only, consider two one-dimensional passes. Keep explicit
+    # For regional only, consider two one-dimensional passes. Keep explicit
     # FFT and direct methods unchanged, and retain sparse stamping for small classes.
-    if (algorithm=='adaptive' && method=='auto') {
+    if (algorithm=='regional' && method=='auto') {
       L = 2*hh+1
       N = sum(reference!=0)
       G0 = as.double(length(map))
@@ -414,7 +417,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     }
     if (backend=='fft') {
       # gblur constructs and normalises its Gaussian internally. For a supplied
-      # kdefast kernel use filter2 directly to preserve its exact coefficients.
+      # local kernel use filter2 directly to preserve its exact coefficients.
       if (is.null(kernel)) return(EBImage::gblur(map,sigma,radius=2*hh+1,boundary=0))
       return(EBImage::filter2(map,kernel,boundary=0))
     }
@@ -438,9 +441,24 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
   xlim.frame = c(xlim[1]-dpixel*h,xlim[2]+dpixel*h)
   ylim.frame = c(ylim[1]-dpixel*h,ylim[2]+dpixel*h)
 
-  # select points inside embedding frame
-  s = which(x[,1]>=xlim.frame[1] & x[,1]<=xlim.frame[2] & x[,2]>=ylim.frame[1] & x[,2]<=ylim.frame[2])
+  # Fuse selection and indexing for ordinary double matrices; retain generic R fallback.
+  nr = nx+2*h; nc = ny+2*h
+  delta = c(diff(xlim.frame)/nr,diff(ylim.frame)/nc)
+  area = prod(delta)
+  fused = is.matrix(x) && typeof(x)=='double' && !is.object(x) && as.double(nr)*nc < .Machine$integer.max
+  if (fused) {
+    selected = kde2SelectCells(x,xlim.frame[1],xlim.frame[2],ylim.frame[1],ylim.frame[2],delta[1],delta[2],nr,nc)
+    s = selected$s
+    cells = selected$cells
+    rm(selected)
+  } else {
+    s = which(x[,1]>=xlim.frame[1] & x[,1]<=xlim.frame[2] & x[,2]>=ylim.frame[1] & x[,2]<=ylim.frame[2])
+  }
   npoints = length(s)
+  if (algorithm %in% c('local','regional','knn')) {
+    if (is.null(neff)) neff = 1+min(max(0,npoints-1),max(2,round(log10(npoints+1))))
+    if (length(neff)!=1 || !is.numeric(neff) || !is.finite(neff) || neff<1) stop('neff must be finite and at least one')
+  }
 
   # Transport-only helpers. Keep the tested density path intact when v is NULL.
   if (transport) {
@@ -451,7 +469,8 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
   if (npoints>=1) {
 
-    x = x[s,,drop=FALSE]
+    # These density paths need only cell indices, not a copy of x.
+    if (!(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
     if (!is.null(w)) w = w[s]
     if (!is.null(sigma)) sigma = sigma[s]
 
@@ -460,7 +479,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     nr = nx+2*h; nc = ny+2*h
     delta = c(diff(xlim.frame)/nr,diff(ylim.frame)/nc)
     area = prod(delta)
-    cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
+    if (!fused) cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
     ww = if (is.null(w)) numeric(0) else as.numeric(w)
     if (transport) {
       # Retain all particles in bandwidth estimation, including those with missing velocities.
@@ -517,24 +536,24 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     sd.min = max(0,sigma.min/dpixel) # [pixel]
     sd.max = min(min(nx,ny)/10,sigma.max/dpixel) # [pixel]
 
-    if (algorithm%in%c('basic','blur')) {
+    if (algorithm%in%c('histogram','gaussian')) {
 
       field = if (is.null(cells)) griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field else kde2BaseGrid(cells,ww,nr,nc,FALSE,1)$mass/area
       if (transport) {
-        bandwidth = if (algorithm=='blur' && smoothing>0) lim(smoothing*sqrt(nx*ny/npoints),sd.min,sd.max) else 0
+        bandwidth = if (algorithm=='gaussian' && smoothing>0) lim(smoothing*sqrt(nx*ny/npoints),sd.min,sd.max) else 0
         reference = field
         density = smooth.class(field,bandwidth)
         add.moments(seq_len(npoints),bandwidth,reference,density)
         field = density
       }
-      if (!transport && algorithm=='blur' & smoothing>0) {
+      if (!transport && algorithm=='gaussian' & smoothing>0) {
         field = smooth.class(field,lim(smoothing*sqrt(nx*ny/npoints),sd.min,sd.max))
       }
 
-    } else if (algorithm=='kdefast') {
+    } else if (algorithm=='local') {
 
       # parameters fixed by developer
-      smoothing.scaling = 0.4 # overall linear smoothing factor
+      smoothing.scaling = 3.5*sqrt(neff/pi)/15 # compensate for the stamping routine's internal factor 15
       d = 0.1 # step between standard deviations in pixels
       n.sd = 3 # number of standard deviations considered
 
@@ -594,7 +613,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       }
 
       if (transport) {
-        # Reuse the exact source-pixel counts and kernel indices of kdefast.
+        # Reuse the exact source-pixel counts and kernel indices of local.
         # Signed moments need a stamping routine that does not discard negative values.
         if (masked) {
           grids = moment.grid.masked(seq_len(npoints))
@@ -606,7 +625,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         # For B, multiply the source density by its bandwidth squared.
         # For Q, square the kernel coefficients, not the binned mass.
         occupied = which(map>0)
-        bins = pmin(n.kernels-1,floor(pmin(sd.max,pmax(sd.min,(if (method=='fft') 6*smoothing else 15*(smoothing*smoothing.scaling))/sqrt(count[occupied])))/d+0.5))+1
+        bins = pmin(n.kernels-1,floor(pmin(sd.max,pmax(sd.min,(15*(smoothing*smoothing.scaling))/sqrt(count[occupied])))/d+0.5))+1
         fast.moments = function(g) {
           z = moments
           if (method!='fft') {
@@ -637,7 +656,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       } else {
         # Match C++ round() for nonnegative bandwidths (half rounds upward).
         occupied = which(map>0)
-        bins = pmin(n.kernels-1,floor(pmin(sd.max,pmax(sd.min,6*smoothing/sqrt(count[occupied])))/d+0.5))+1
+        bins = pmin(n.kernels-1,floor(pmin(sd.max,pmax(sd.min,15*(smoothing*smoothing.scaling)/sqrt(count[occupied])))/d+0.5))+1
         field = matrix(0,nrow(map),ncol(map))
         for (i in unique(bins)) {
           sel = occupied[bins==i]
@@ -646,38 +665,37 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         }
       }
 
-    } else if (algorithm%in%c('kdenn','manual','adaptive')) {
+    } else if (algorithm%in%c('knn','manual','regional')) {
 
+      direct.classes = FALSE
       sub = ifelse(npoints<5e3,2,1) # stepping of smoothing kernel in factors of 2^(1/sub)
       idist.min = round(sub*log2(max(0.1,sd.min)/smoothing))
       idist.max = round(sub*log2(sd.max/smoothing))
 
-      if (algorithm=='kdenn') {
+      if (algorithm=='knn') {
 
         # parameters fixed by developer
         smoothing.scaling = ifelse(dim(x)[2]==2,3.5,1.6) # overall linear smoothing factor
-        k = min(npoints-1,max(2,round(log10(npoints+1)))) # number of nearest neighbors the smaller the faster
+        k = min(npoints-1,max(0,round(neff)-1)) # exclude the query particle
 
         # determine smoothing kernel size for each particle (in bins)
         if (k<1) {
-          nn = dpixel
+          nn = if (npoints==1) dpixel else 0
         } else {
-          nn = FNN::knn.dist(x,k=k)[,k]
+          nn = naboParallel(x,k,nthreads)$distance
         }
-        nn = nn/dpixel # mean distance to the k nearest neighbors in pixel
+        nn = nn/dpixel # distance to the kth other particle, in pixels
         idist = round(log2(nn*smoothing.scaling)*sub)
         idist = lim(idist,idist.min,idist.max)
 
-      } else if (algorithm=='adaptive') {
+      } else if (algorithm=='regional') {
 
         # Build mass and squared-weight grids in the existing embedding frame.
         # Convert density to mass per pixel; rescale weights to avoid overflow.
-        # FNN excludes the query particle, whereas the centred square includes it.
-        # Use the same small neighbour count as kdenn, plus the source particle.
-        if (is.null(neff)) neff = 1+min(npoints-1,max(2,round(log10(npoints+1))))
-        if (length(neff)!=1 || !is.finite(neff) || neff<=0) stop('neff must be positive and finite')
-        if (!is.finite(smoothing) || smoothing<=0) stop('adaptive requires positive finite smoothing')
-        if (sd.max<=0) stop('adaptive requires positive sigma.max')
+        # The kth other particle excludes the query particle, whereas the centred square includes it.
+        # Use the same small neighbour count as knn, plus the source particle.
+        if (!is.finite(smoothing) || smoothing<=0) stop('regional requires positive finite smoothing')
+        if (sd.max<=0) stop('regional requires positive sigma.max')
         if (!is.null(cells)) {
           grids.base = kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (is.null(w) || max(w)==0) 1 else max(w))
           if (is.null(w)) { m = grids.base$count; q = m } else {
@@ -695,15 +713,21 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         # Find the first centred neighbourhood reaching the target effective count.
         # Bandwidths returned by C++ are in pixels, before the smoothing multiplier.
         # The C++ estimator returns r/sqrt(pi); multiply by 2 to obtain the
-        # equal-area circular radius and by 3.5 to match 2D kdenn. Limit the
+        # equal-area circular radius and by 3.5 to match 2D knn. Limit the
         # search radius accordingly, rather than searching to the final kernel width.
         bw = 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
         # Assign each particle the bandwidth of its source pixel. Match the regular
         # embedding grid, including points exactly on the upper boundary.
-        ix = pmax(1,pmin(nrow(m),floor((x[,1]-xlim.frame[1])/dpixel)+1))
-        iy = pmax(1,pmin(ncol(m),floor((x[,2]-ylim.frame[1])/dpixel)+1))
-        idist = round(log2(pmax(0.1,bw[cbind(ix,iy)]))*sub)
-        idist = pmax(pmin(idist,idist.max),idist.min)
+        if (!is.null(cells) && all(delta==dpixel)) {
+          cell.class = pmax(pmin(round(log2(pmax(0.1,bw))*sub),idist.max),idist.min)
+          direct.classes = !transport && all(is.finite(cell.class)) && (is.null(w) || all(is.finite(w)))
+          if (!direct.classes) idist = cell.class[cells+1L]
+        } else {
+          ix = pmax(1,pmin(nrow(m),floor((x[,1]-xlim.frame[1])/dpixel)+1))
+          iy = pmax(1,pmin(ncol(m),floor((x[,2]-ylim.frame[1])/dpixel)+1))
+          idist = round(log2(pmax(0.1,bw[cbind(ix,iy)]))*sub)
+          idist = pmax(pmin(idist,idist.max),idist.min)
+        }
 
       } else {
 
@@ -715,17 +739,27 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
       # smooth particles from smallest to largest kernel
       field = array(0,c(nx,ny)+2*h)
-      classes = unique(idist)
-      group = match(idist,classes)
-      # Cap temporary dense class grids at 128 MiB.
-      class.grids = if (!is.null(cells) && !anyNA(group) && as.double(nr)*nc*length(classes)*8 <= 128*1024^2) kde2ClassGrids(cells,group,ww,nr,nc,length(classes)) else NULL
-      selections = if (transport || is.null(class.grids)) split(seq_len(npoints),factor(group,levels=seq_along(classes))) else NULL
+      if (direct.classes) {
+        # Preserve first-particle class order, including zero-weight particles.
+        classes = kde2AdaptiveClassOrder(cells,cell.class)
+        class.grids = selections = NULL
+      } else {
+        classes = unique(idist)
+        group = match(idist,classes)
+        # Cap temporary dense class grids at 128 MiB.
+        class.grids = if (!is.null(cells) && !anyNA(group) && as.double(nr)*nc*length(classes)*8 <= 128*1024^2) kde2ClassGrids(cells,group,ww,nr,nc,length(classes)) else NULL
+        selections = if (transport || is.null(class.grids)) split(seq_len(npoints),factor(group,levels=seq_along(classes))) else NULL
+      }
       for (j in seq_along(classes)) {
         i = classes[j]
         sel = if (!is.null(selections)) selections[[j]] else NULL
-        g = if (!is.null(class.grids)) list(field=class.grids[[j]]/area) else griddata(x[sel,1:2,drop=FALSE],w=w[sel],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')
+        if (direct.classes) {
+          g = list(field=kde2AdaptiveClassGrid(grids.base$mass,cell.class,i,area))
+        } else {
+          g = if (!is.null(class.grids)) list(field=class.grids[[j]]/area) else griddata(x[sel,1:2,drop=FALSE],w=w[sel],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')
+        }
         sigma = 2^(i/sub)*smoothing
-        if (algorithm=='adaptive') sigma = max(sd.min,min(sd.max,sigma))
+        if (algorithm=='regional') sigma = max(sd.min,min(sd.max,sigma))
         density = smooth.class(g$field,sigma)
         if (transport) add.moments(sel,sigma,g$field,density)
         field = field+density
