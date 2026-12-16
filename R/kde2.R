@@ -40,7 +40,7 @@
 #' @param v optional numeric N-vector of scalar values or N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite scalar values or velocity pairs are excluded from moment estimation but not from density or bandwidth estimation. If NULL, no moment fields are calculated.
 #' @param vmask optional logical N-element vector selecting particles for additional masked scalar or transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked estimates use the same smoothing kernels, bandwidths and probability normalization as the corresponding unmasked estimates.
 #' @param nthreads non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 0 selects the available concurrency reported by RcppParallel; 1 uses serial execution. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.
-#' @param sub Positive integer specifying the resolution of the logarithmic bandwidth discretization used by the local, regional, knn and manual algorithms. Consecutive Gaussian kernel bandwidths are spaced by a constant factor \eqn{\sigma_{i+1}/\sigma_i=2^{1/\mathrm{sub}}}{2^(1/sub)}. The default of 8 corresponds to a bandwidth spacing of approximately 9\%. Smaller values can modestly reduce computation time at the expense of accuracy and may introduce artificial structures in the smoothed fields. Larger values improve accuracy at an increased computational cost. This argument has no effect on the histogram and gaussian algorithms. Zero bandwidths use an identity kernel; bandwidth limits may truncate the logarithmic sequence.
+#' @param sub Positive integer specifying the resolution of the logarithmic bandwidth discretization used by the local, regional, knn and manual algorithms. Consecutive Gaussian kernel bandwidths are spaced by a constant factor \eqn{\sigma_{i+1}/\sigma_i=2^{1/\mathrm{sub}}}{2^(1/sub)}. The default of 2 corresponds to a bandwidth spacing of approximately 41\%. Smaller values can modestly reduce computation time at the expense of accuracy and may introduce artificial structures in the smoothed fields. Larger values improve accuracy at an increased computational cost. This argument has no effect on the histogram and gaussian algorithms. Zero bandwidths use an identity kernel; bandwidth limits may truncate the logarithmic sequence.
 #'
 #' @details
 #'
@@ -381,7 +381,7 @@
 #' @export
 kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
                 smoothing = 1, sigma=NULL, sigma.min=0, sigma.max=Inf,
-                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=0L, sub=8L) {
+                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=0L, sub=2L) {
 
   if (length(nthreads)!=1L || !is.numeric(nthreads) || !is.finite(nthreads) || nthreads<0 || nthreads>.Machine$integer.max || nthreads!=floor(nthreads)) stop("nthreads must be a non-negative integer.")
   nthreads = as.integer(nthreads)
