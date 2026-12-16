@@ -1,6 +1,6 @@
 #' Multi-dimensional adaptive kernel density estimation and transport analysis
 #'
-#' Produces a two-dimensional kernel density estimate on a regular grid from a D-dimensional (D >= 2) point set, optionally including velocity-dependent transport fields and coherence diagnostics.
+#' Produces a two-dimensional kernel density estimate on a regular grid from a D-dimensional (D >= 2) point set, optionally including weighted scalar fields or velocity-dependent transport fields and coherence diagnostics.
 #'
 #' @importFrom pracma meshgrid
 #' @importFrom Rcpp sourceCpp
@@ -13,7 +13,7 @@
 #' @param n number of pixels along the x-axis (default 300 if neither n nor dx is supplied).
 #' @param xlim 2-element vector specifying the x-range.
 #' @param ylim 2-element vector specifying the y-range; if needed, this range is slightly adjusted to allow for an integer number of pixels.
-#' @param smoothing positive linear smoothing factor; the larger, the smoother the density field.
+#' @param smoothing positive multiplicative factor applied to the Gaussian bandwidths before bandwidth limits and discretisation; 0.5 and 2 halve and double the reference bandwidths, respectively.
 #' @param sigma optional N-element vector specifying the Gaussian smoothing bandwidth of each particle individually in coordinate units; only used by the manual algorithm.
 #' @param sigma.min minimum Gaussian smoothing bandwidth in coordinate units.
 #' @param sigma.max maximum Gaussian smoothing bandwidth in coordinate units.
@@ -24,7 +24,7 @@
 #'   \item \code{"gaussian"} (1): Fixed smoothing based on the global 2D effective particle density; a spatially constant Gaussian bandwidth.
 #'   \item \code{"local"} (2): Adaptive smoothing based on 2D single-pixel density; an ultra-fast approximation when many particles occupy each pixel in the regions of interest.
 #'   \item \code{"regional"} (3): Adaptive smoothing based on 2D neighbourhood density (expanding square neighbourhoods); robust to low pixel occupancy and largely independent of grid resolution.
-#'   \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space.
+#'   \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space; typically used for 3D position coordinates.
 #'   \item \code{"manual"} (5): Custom particle-dependent smoothing with Gaussian bandwidths specified by \code{sigma}.
 #' }
 #' @param probability logical flag. If TRUE, the output density field is normalized such that \code{sum(field)*dpixel^2=1}. If FALSE (default), \code{sum(field)*dpixel^2} equals the effective number of particles (or effective mass, if weights are given) within the output window, including particle fractions smoothed into the window and excluding particle fractions smoothed out of it. Transport fields use the same normalization as the full density field.
@@ -37,7 +37,7 @@
 #'   \item \code{"fft"}: uses Fourier-based convolution via EBImage.
 #' }
 #' The backends use the same normalized discrete kernels, with Gaussian kernels truncated at approximately three standard deviations and zero exterior boundary conditions.
-#' @param v optional numeric N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite velocity pairs are excluded from transport estimation but not from density or bandwidth estimation. If NULL, no transport fields are calculated.
+#' @param v optional numeric N-vector of scalar values or N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite scalar values or velocity pairs are excluded from moment estimation but not from density or bandwidth estimation. If NULL, no moment fields are calculated.
 #' @param vmask optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.
 #'
 #' @param nthreads non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.
@@ -96,6 +96,20 @@
 #' where s is the smoothing parameter. This prescription approximates the two-dimensional knn bandwidth estimation while avoiding an explicit nearest-neighbour search.
 #'
 #' The knn algorithm uses the distance to the kth other particle, with k determined by neff minus one. The existing bandwidth multipliers are 3.5 in two dimensions and 1.6 in higher dimensions. Weights do not affect the neighbour rank.
+#'
+#' \strong{Scalar moments}
+#'
+#' If \code{v} is an N-vector, the same kernels as for the full density are used to estimate
+#' the scalar moments over particles with finite values:
+#'
+#' \deqn{\rho=\sum_i w_i K_i,\qquad J=\sum_i w_i K_i v_i,\qquad E=\sum_i w_i K_i v_i^2.}{rho = sum(w*K), J = sum(w*K*v), E = sum(w*K*v^2).}
+#'
+#' The weighted mean and population standard deviation are
+#'
+#' \deqn{u=J/\rho,\qquad \sigma_v=\sqrt{E/\rho-u^2}.}{u = J/rho, u.sd = sqrt(E/rho-u^2).}
+#'
+#' Masking, probability normalization and the effective bandwidth and particle number
+#' diagnostics apply as for vector transport. Scalar values are unchanged by reflection.
 #'
 #' \strong{Transport moments}
 #'
@@ -240,7 +254,13 @@
 #'   \item \code{algorithm}: name of the smoothing algorithm used.
 #' }
 #'
-#' If \code{v} is supplied, the additional list item \code{transport} contains the following fields:
+#' If \code{v} is an N-vector, \code{transport} contains seven nx-by-ny matrices:
+#' \code{rho} (density of particles with finite scalar values), \code{J} (weighted scalar density),
+#' \code{u} (weighted mean), \code{E} (weighted second moment density),
+#' \code{u.sd} (weighted population standard deviation), \code{sigma.eff} (effective RMS bandwidth)
+#' and \code{neff} (effective particle number).
+#'
+#' If \code{v} is an N-by-2 matrix, the additional list item \code{transport} contains the following fields:
 #' \itemize{
 #'   \item \code{rho}: transport density, including only particles with finite velocity pairs.
 #'   \item \code{J}: net flux vector.
@@ -260,7 +280,7 @@
 #'   \item \code{neff}: local effective number of particles contributing to the transport estimate.
 #' }
 #'
-#' All transport fields are nx-by-ny matrices, except \code{J} and \code{D}, which are nx-by-ny-by-2 arrays with the Cartesian vector components along the third dimension.
+#' In vector mode, all transport fields are nx-by-ny matrices, except \code{J} and \code{D}, which are nx-by-ny-by-2 arrays with the Cartesian vector components along the third dimension.
 #'
 #' If \code{vmask} is supplied, the additional list item \code{transportmasked} has the same structure as \code{transport}, but describes only the selected particles.
 #'
@@ -312,6 +332,12 @@
 #' img(f4,2,0,'Recovered pdf ("knn")')
 #' graphics::par(oldpar)
 #'
+#' # Scalar example: weighted mean and dispersion of a particle property
+#' set.seed(1)
+#' x = matrix(rnorm(2e4),ncol=2)
+#' g = kde2(x,n=100,algorithm='regional',v=x[,1]+rnorm(nrow(x)))
+#' graphics::image(g$x,g$y,g$transport$u,asp=1,main='Mean scalar value')
+#'
 #' # Transport example: rotating particle distribution
 #' set.seed(1)
 #' x = matrix(rnorm(2e4),ncol=2)
@@ -341,7 +367,8 @@
 #' @export
 kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
                 smoothing = 1, sigma=NULL, sigma.min=0, sigma.max=Inf,
-                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=1L) {
+                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL,
+                method="auto", v=NULL, vmask=NULL, nthreads=0L) {
 
   if (length(nthreads)!=1L || !is.numeric(nthreads) || !is.finite(nthreads) || nthreads<0 || nthreads>.Machine$integer.max || nthreads!=floor(nthreads)) stop("nthreads must be a non-negative integer.")
   nthreads = as.integer(nthreads)
@@ -353,7 +380,8 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
   if (is.null(dim(x)) || length(dim(x))!=2 || dim(x)[2]<2) stop('x must be a vector or a N-by-D matrix with D>=2.')
   npoints.all = dim(x)[1]
   transport = !is.null(v)
-  if (transport && (!is.matrix(v) || !is.numeric(v) || nrow(v)!=npoints.all || ncol(v)!=2)) stop('v must be a numeric N-by-2 matrix aligned with x.')
+  scalar = transport && is.null(dim(v))
+  if (transport && (!is.numeric(v) || (scalar && length(v)!=npoints.all) || (!scalar && (!is.matrix(v) || nrow(v)!=npoints.all || ncol(v)!=2)))) stop('v must be a numeric N-vector or N-by-2 matrix aligned with x.')
   masked = !is.null(vmask)
   if (masked && (!transport || !is.logical(vmask) || !is.null(dim(vmask)) || length(vmask)!=npoints.all || anyNA(vmask))) stop("vmask requires v and must be a logical N-vector without NA.")
   if (!is.null(sigma)) {
@@ -475,7 +503,10 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
   # Transport-only helpers. Keep the tested density path intact when v is NULL.
   if (transport) {
-    moment.names = c('rho','Jx','Jy','Jgross','Dx','Dy','E','B','Q')
+    moment.names = if (scalar) c('rho','J','E','B','Q') else c('rho','Jx','Jy','Jgross','Dx','Dy','E','B','Q')
+    nm = length(moment.names)
+    ib = nm-1L
+    iq = nm
     moments = setNames(lapply(moment.names,function(z) matrix(0,nx+2*h,ny+2*h)),moment.names)
     if (masked) moments.masked = moments
   }
@@ -496,19 +527,29 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     ww = if (is.null(w)) numeric(0) else as.numeric(w)
     if (transport) {
       # Retain all particles in bandwidth estimation, including those with missing velocities.
-      v = v[s,,drop=FALSE]
-      if (masked) vmask = vmask[s]
-      good = is.finite(v[,1]) & is.finite(v[,2])
-      v[!good,] = 0
-      mass = if (is.null(w)) rep(1,npoints) else w
-      mass[!good] = 0
-      speed = sqrt(v[,1]^2+v[,2]^2)
-      direction = v
-      moving = speed>0
-      direction[moving,] = v[moving,,drop=FALSE]/speed[moving]
-      values = cbind(mass,mass*v[,1],mass*v[,2],mass*speed,mass*direction[,1],mass*direction[,2],mass*speed^2,mass,mass^2/dpixel^2)
+      if (scalar) {
+        v = v[s]
+        if (masked) vmask = vmask[s]
+        good = is.finite(v)
+        v[!good] = 0
+        mass = if (is.null(w)) rep(1,npoints) else w
+        mass[!good] = 0
+        values = cbind(mass,mass*v,mass*v^2,mass,mass^2/dpixel^2)
+      } else {
+        v = v[s,,drop=FALSE]
+        if (masked) vmask = vmask[s]
+        good = is.finite(v[,1]) & is.finite(v[,2])
+        v[!good,] = 0
+        mass = if (is.null(w)) rep(1,npoints) else w
+        mass[!good] = 0
+        speed = sqrt(v[,1]^2+v[,2]^2)
+        direction = v
+        moving = speed>0
+        direction[moving,] = v[moving,,drop=FALSE]/speed[moving]
+        values = cbind(mass,mass*v[,1],mass*v[,2],mass*speed,mass*direction[,1],mass*direction[,2],mass*speed^2,mass,mass^2/dpixel^2)
+      }
 
-      # Bin all nine moment fields in one compiled pass per bandwidth class.
+      # Bin all moment fields in one compiled pass per bandwidth class.
       # The grid geometry is identical to the density grid.
       moment.grid = function(sel) {
         kde2MomentGrid(x,values,sel,xlim.frame[1],ylim.frame[1],dpixel,nx+2*h,ny+2*h)
@@ -520,18 +561,18 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       # Q uses squared kernel coefficients, without renormalizing them.
       # B uses the actual quantized bandwidth, in coordinate units.
       smooth.moments = function(g, bandwidth, reference, density=NULL) {
-        z = lapply(seq_len(7),function(j) {
+        z = lapply(seq_len(nm-2L),function(j) {
           a = g[,,j]
           if (j==1 && !is.null(density) && identical(a,reference)) return(density)
           if (all(a==0)) return(a)
           smooth.class(a,bandwidth,reference=reference)
         })
-        z[[8]] = z[[1]]*(bandwidth*dpixel)^2
+        z[[ib]] = z[[1]]*(bandwidth*dpixel)^2
         if (bandwidth>0) {
           k = EBImage::makeBrush(2*ceiling(3*bandwidth)+1,shape='gaussian',sigma=bandwidth)
           k = k/sum(k)
-          z[[9]] = smooth.class(g[,,9],bandwidth,k^2,reference=reference)
-        } else z[[9]] = g[,,9]
+          z[[iq]] = smooth.class(g[,,iq],bandwidth,k^2,reference=reference)
+        } else z[[iq]] = g[,,iq]
         z
       }
       add.moments = function(sel, bandwidth, reference, density=NULL) {
@@ -654,18 +695,18 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         fast.moments = function(g) {
           z = moments
           if (method!='fft') {
-            g[,,8][occupied] = g[,,1][occupied]*(sd[bins]*dpixel)^2
+            g[,,ib][occupied] = g[,,1][occupied]*(sd[bins]*dpixel)^2
             a = kde2stampFastMoments(g,count,smoothing*smoothing.scaling,sd.min,sd.max,d,n.kernels,unlist(kernel),kern.index,kern.length,nthreads)
-            z = setNames(lapply(seq_len(9),function(j) a[,,j]),moment.names)
+            z = setNames(lapply(seq_len(nm),function(j) a[,,j]),moment.names)
           } else {
             z = lapply(z,function(a) a*0)
             for (i in unique(bins)) {
               sel = occupied[bins==i]
-              for (j in c(1:7,9)) {
+              for (j in c(seq_len(nm-2L),iq)) {
                 a = matrix(0,nrow(map),ncol(map)); a[sel] = g[,,j][sel]
-                f = smooth.class(a,sd[i],if (j==9) kernel[[i]]^2 else kernel[[i]])
+                f = smooth.class(a,sd[i],if (j==iq) kernel[[i]]^2 else kernel[[i]])
                 z[[j]] = z[[j]]+f
-                if (j==1) z[[8]] = z[[8]]+f*(sd[i]*dpixel)^2
+                if (j==1) z[[ib]] = z[[ib]]+f*(sd[i]*dpixel)^2
               }
             }
           }
@@ -709,6 +750,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         } else {
           nn = naboParallel(x,k,nthreads)$distance
         }
+        if (scalar && length(nn)==1L && npoints>1L) nn = rep(nn,npoints)
         nn = nn/dpixel # distance to the kth other particle, in pixels
         idist = round(log2(nn*smoothing.scaling)*sub)
         idist = lim(idist,idist.min,idist.max)
@@ -845,7 +887,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         moments[[j]] = z[h+seq_len(nx),h+seq_len(ny),drop=FALSE]*transport.scale^(if (moment.names[j]=='Q') 2 else 1)
       }
       # Remove negative roundoff only from intrinsically nonnegative moments.
-      for (j in c('rho','Jgross','E','B','Q')) moments[[j]][moments[[j]]<0] = 0
+      for (j in intersect(c('rho','Jgross','E','B','Q'),moment.names)) moments[[j]][moments[[j]]<0] = 0
       valid = moments$rho>64*.Machine$double.eps*max(moments$rho)
       ratio = function(a) {
         z = matrix(NA_real_,nx,ny)
@@ -858,6 +900,13 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         ok = valid & is.finite(b) & b>0
         z[ok] = pmax(lower,pmin(upper,a[ok]/b[ok]))
         z
+      }
+      if (scalar) {
+        u = ratio(moments$J)
+        effective = matrix(NA_real_,nx,ny)
+        ok = valid & moments$Q>0
+        effective[ok] = moments$rho[ok]^2/moments$Q[ok]
+        return(list(rho=moments$rho,J=moments$J,u=u,E=moments$E,u.sd=sqrt(pmax(ratio(moments$E)-u^2,0)),sigma.eff=sqrt(ratio(moments$B)),neff=effective))
       }
       Jnorm = sqrt(moments$Jx^2+moments$Jy^2)
       Dnorm = sqrt(moments$Dx^2+moments$Dy^2)

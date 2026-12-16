@@ -22,7 +22,7 @@ kde2(
   method = "auto",
   v = NULL,
   vmask = NULL,
-  nthreads = 1L
+  nthreads = 0L
 )
 }
 \arguments{
@@ -36,7 +36,7 @@ kde2(
 
 \item{ylim}{2-element vector specifying the y-range; if needed, this range is slightly adjusted to allow for an integer number of pixels.}
 
-\item{smoothing}{positive linear smoothing factor; the larger, the smoother the density field.}
+\item{smoothing}{positive multiplicative factor applied to the Gaussian bandwidths before bandwidth limits and discretisation; 0.5 and 2 halve and double the reference bandwidths, respectively.}
 
 \item{sigma}{optional N-element vector specifying the Gaussian smoothing bandwidth of each particle individually in coordinate units; only used by the manual algorithm.}
 
@@ -52,7 +52,7 @@ kde2(
   \item \code{"gaussian"} (1): Fixed smoothing based on the global 2D effective particle density; a spatially constant Gaussian bandwidth.
   \item \code{"local"} (2): Adaptive smoothing based on 2D single-pixel density; an ultra-fast approximation when many particles occupy each pixel in the regions of interest.
   \item \code{"regional"} (3): Adaptive smoothing based on 2D neighbourhood density (expanding square neighbourhoods); robust to low pixel occupancy and largely independent of grid resolution.
-  \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space.
+  \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space; typically used for 3D position coordinates.
   \item \code{"manual"} (5): Custom particle-dependent smoothing with Gaussian bandwidths specified by \code{sigma}.
 }}
 
@@ -70,7 +70,7 @@ kde2(
 }
 The backends use the same normalized discrete kernels, with Gaussian kernels truncated at approximately three standard deviations and zero exterior boundary conditions.}
 
-\item{v}{optional numeric N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite velocity pairs are excluded from transport estimation but not from density or bandwidth estimation. If NULL, no transport fields are calculated.}
+\item{v}{optional numeric N-vector of scalar values or N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite scalar values or velocity pairs are excluded from moment estimation but not from density or bandwidth estimation. If NULL, no moment fields are calculated.}
 
 \item{vmask}{optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.}
 
@@ -88,7 +88,13 @@ Returns a list containing the following items:
   \item \code{algorithm}: name of the smoothing algorithm used.
 }
 
-If \code{v} is supplied, the additional list item \code{transport} contains the following fields:
+If \code{v} is an N-vector, \code{transport} contains seven nx-by-ny matrices:
+\code{rho} (density of particles with finite scalar values), \code{J} (weighted scalar density),
+\code{u} (weighted mean), \code{E} (weighted second moment density),
+\code{u.sd} (weighted population standard deviation), \code{sigma.eff} (effective RMS bandwidth)
+and \code{neff} (effective particle number).
+
+If \code{v} is an N-by-2 matrix, the additional list item \code{transport} contains the following fields:
 \itemize{
   \item \code{rho}: transport density, including only particles with finite velocity pairs.
   \item \code{J}: net flux vector.
@@ -108,12 +114,12 @@ If \code{v} is supplied, the additional list item \code{transport} contains the 
   \item \code{neff}: local effective number of particles contributing to the transport estimate.
 }
 
-All transport fields are nx-by-ny matrices, except \code{J} and \code{D}, which are nx-by-ny-by-2 arrays with the Cartesian vector components along the third dimension.
+In vector mode, all transport fields are nx-by-ny matrices, except \code{J} and \code{D}, which are nx-by-ny-by-2 arrays with the Cartesian vector components along the third dimension.
 
 If \code{vmask} is supplied, the additional list item \code{transportmasked} has the same structure as \code{transport}, but describes only the selected particles.
 }
 \description{
-Produces a two-dimensional kernel density estimate on a regular grid from a D-dimensional (D >= 2) point set, optionally including velocity-dependent transport fields and coherence diagnostics.
+Produces a two-dimensional kernel density estimate on a regular grid from a D-dimensional (D >= 2) point set, optionally including weighted scalar fields or velocity-dependent transport fields and coherence diagnostics.
 }
 \details{
 \strong{Kernel density estimation}
@@ -169,6 +175,20 @@ and the corresponding Gaussian bandwidth, before clipping and discretization, is
 where s is the smoothing parameter. This prescription approximates the two-dimensional knn bandwidth estimation while avoiding an explicit nearest-neighbour search.
 
 The knn algorithm uses the distance to the kth other particle, with k determined by neff minus one. The existing bandwidth multipliers are 3.5 in two dimensions and 1.6 in higher dimensions. Weights do not affect the neighbour rank.
+
+\strong{Scalar moments}
+
+If \code{v} is an N-vector, the same kernels as for the full density are used to estimate
+the scalar moments over particles with finite values:
+
+\deqn{\rho=\sum_i w_i K_i,\qquad J=\sum_i w_i K_i v_i,\qquad E=\sum_i w_i K_i v_i^2.}{rho = sum(w*K), J = sum(w*K*v), E = sum(w*K*v^2).}
+
+The weighted mean and population standard deviation are
+
+\deqn{u=J/\rho,\qquad \sigma_v=\sqrt{E/\rho-u^2}.}{u = J/rho, u.sd = sqrt(E/rho-u^2).}
+
+Masking, probability normalization and the effective bandwidth and particle number
+diagnostics apply as for vector transport. Scalar values are unchanged by reflection.
 
 \strong{Transport moments}
 
@@ -345,6 +365,12 @@ img(f2,0,0,'Recovered pdf ("local")')
 img(f3,1,0,'Recovered pdf ("regional")')
 img(f4,2,0,'Recovered pdf ("knn")')
 graphics::par(oldpar)
+
+# Scalar example: weighted mean and dispersion of a particle property
+set.seed(1)
+x = matrix(rnorm(2e4),ncol=2)
+g = kde2(x,n=100,algorithm='regional',v=x[,1]+rnorm(nrow(x)))
+graphics::image(g$x,g$y,g$transport$u,asp=1,main='Mean scalar value')
 
 # Transport example: rotating particle distribution
 set.seed(1)

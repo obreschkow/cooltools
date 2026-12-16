@@ -64,16 +64,17 @@ NumericMatrix kde2stampSigned(NumericMatrix map, NumericMatrix counts, int hmax,
   fastStampRun(map,counts,out,hmax,1,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,false,nthreads);
   return out;
 }
+template<int NM>
 static NumericVector fastMomentsSerial(NumericVector g, NumericMatrix counts, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength) {
   IntegerVector dim=g.attr("dim");
   const int nr=dim[0], nc=dim[1], nm=dim[2];
-  if(nm!=9) stop("Expected nine moment channels");
+  if(nm!=NM) stop("Unexpected moment channel count");
   const R_xlen_t G=static_cast<R_xlen_t>(nr)*nc;
   NumericVector out(G*nm); out.attr("dim")=dim;
   for(int x=0;x<nr;++x) for(int y=0;y<nc;++y) {
     const R_xlen_t src=x+static_cast<R_xlen_t>(nr)*y;
-    double m[9]; bool active=false;
-    for(int j=0;j<nm;++j) { m[j]=g[src+G*j]; active=active || m[j]!=0; }
+    double m[NM]; bool active=false;
+    for(int j=0;j<NM;++j) { m[j]=g[src+G*j]; active=active || m[j]!=0; }
     if(!active) continue;
     double sd=15*s/std::sqrt(counts(x,y));
     if(sd<sdmin) sd=sdmin;
@@ -84,13 +85,13 @@ static NumericVector fastMomentsSerial(NumericVector g, NumericMatrix counts, do
     const int L=2*h+1;
     const double* kp=kern.begin()+k;
     double* op=out.begin();
-    for(int j=0;j<nm;++j) {
+    for(int j=0;j<NM;++j) {
       if(m[j]==0) continue;
       double* plane=op+G*j;
       for(int ry=std::max(0,y-h);ry<=std::min(nc-1,y+h);++ry) {
         double* dst=plane+static_cast<R_xlen_t>(nr)*ry;
         const double* row=kp+(ry-y+h)*L;
-        if(j==nm-1) {
+        if(j==NM-1) {
           for(int rx=std::max(0,x-h);rx<=std::min(nr-1,x+h);++rx) {
             double a=row[rx-x+h]; dst[rx]+=m[j]*(a*a);
           }
@@ -104,7 +105,8 @@ static NumericVector fastMomentsSerial(NumericVector g, NumericMatrix counts, do
   return out;
 }
 
-// Specialised nine-channel worker: contiguous kernel rows and separate Q loop.
+// Specialised five- or nine-channel worker: contiguous kernel rows and separate Q loop.
+template<int NM>
 struct FastMomentsWorker : public RcppParallel::Worker {
   const double *g,*counts,*kern,*ki,*kl;
   double *out;
@@ -117,8 +119,8 @@ struct FastMomentsWorker : public RcppParallel::Worker {
     const int lo=static_cast<int>(begin),hi=static_cast<int>(end)-1;
     for(int x=0;x<nr;++x) for(int y=std::max(0,lo-H);y<=std::min(nc-1,hi+H);++y) {
       const R_xlen_t src=x+static_cast<R_xlen_t>(nr)*y;
-      double m[9]; bool active=false;
-      for(int j=0;j<9;++j) {m[j]=g[src+G*j]; active=active || m[j]!=0;}
+      double m[NM]; bool active=false;
+      for(int j=0;j<NM;++j) {m[j]=g[src+G*j]; active=active || m[j]!=0;}
       if(!active) continue;
       double sd=15*s/std::sqrt(counts[src]);
       if(sd<sdmin) sd=sdmin; if(sd>sdmax) sd=sdmax;
@@ -127,13 +129,13 @@ struct FastMomentsWorker : public RcppParallel::Worker {
       const double* kp=kern+static_cast<int>(ki[i])-1;
       const int x0=std::max(0,x-h),x1=std::min(nr-1,x+h);
       const int y0=std::max(lo,y-h),y1=std::min(hi,y+h);
-      for(int j=0;j<9;++j) {
+      for(int j=0;j<NM;++j) {
         if(m[j]==0) continue;
         double* plane=out+G*j;
         for(int ry=y0;ry<=y1;++ry) {
           double* dst=plane+static_cast<R_xlen_t>(nr)*ry;
           const double* row=kp+(ry-y+h)*L;
-          if(j==8) {
+          if(j==NM-1) {
             for(int rx=x0;rx<=x1;++rx) {double a=row[rx-x+h]; dst[rx]+=m[j]*(a*a);}
           } else {
             for(int rx=x0;rx<=x1;++rx) dst[rx]+=m[j]*row[rx-x+h];
@@ -143,17 +145,25 @@ struct FastMomentsWorker : public RcppParallel::Worker {
     }
   }
 };
-// [[Rcpp::export]]
-NumericVector kde2stampFastMoments(NumericVector g, NumericMatrix counts, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength, int nthreads=1) {
-  IntegerVector dim=g.attr("dim"); if(dim[2]!=9) stop("Expected nine moment channels");
+template<int NM>
+static NumericVector fastMomentsDispatch(NumericVector g, NumericMatrix counts, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength, int nthreads=1) {
+  IntegerVector dim=g.attr("dim");
   if(nthreads<1) stop("Invalid thread count");
-  if(nthreads==1 || counts.ncol()<2) return fastMomentsSerial(g,counts,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength);
+  if(nthreads==1 || counts.ncol()<2) return fastMomentsSerial<NM>(g,counts,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength);
   NumericVector out(g.size()); out.attr("dim")=dim;
   int H=0; for(int i=0;i<nkernels;++i) H=std::max(H,static_cast<int>((std::sqrt(kernlength[i])-1)/2));
-  FastMomentsWorker worker(g,counts,out,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,H);
+  FastMomentsWorker<NM> worker(g,counts,out,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,H);
   const int nc=counts.ncol();
   RcppParallel::parallelFor(0,nc,worker,std::max(1,nc/nthreads),nthreads);
   return out;
+}
+
+// [[Rcpp::export]]
+NumericVector kde2stampFastMoments(NumericVector g, NumericMatrix counts, double s, double sdmin, double sdmax, double d, int nkernels, NumericVector kern, NumericVector kernindex, NumericVector kernlength, int nthreads=1) {
+  IntegerVector dim=g.attr("dim");
+  if(dim.size()!=3 || (dim[2]!=5 && dim[2]!=9)) stop("Expected five or nine moment channels");
+  if(dim[2]==5) return fastMomentsDispatch<5>(g,counts,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,nthreads);
+  return fastMomentsDispatch<9>(g,counts,s,sdmin,sdmax,d,nkernels,kern,kernindex,kernlength,nthreads);
 }
 
 
