@@ -1,7 +1,7 @@
 Package: cooltools
 Type: Package
 Title: Practical Tools for Scientific Computation and Visualisation
-Version: 2.41
+Version: 2.42
 Authors@R: 
     c(person(given = "Danail",
              family = "Obreschkow",

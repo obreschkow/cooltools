@@ -88,11 +88,17 @@ Returns a list containing the following items:
   \item \code{algorithm}: name of the smoothing algorithm used.
 }
 
-If \code{v} is an N-vector, \code{scalar} contains seven nx-by-ny matrices:
-\code{rho} (density of particles with finite scalar values), \code{J} (weighted scalar density),
-\code{u} (weighted mean), \code{E} (weighted second moment density),
-\code{u.sd} (weighted population standard deviation), \code{sigma.eff} (effective RMS bandwidth)
-and \code{neff} (effective particle number).
+If \code{v} is an N-vector, the additional list item \code{scalar}
+contains the following nx-by-ny matrices:
+\itemize{
+  \item \code{rho}: scalar density, including only particles with finite scalar values.
+  \item \code{J}: first moment density of the scalar values.
+  \item \code{u}: density-weighted mean of the scalar values.
+  \item \code{E}: second moment density of the scalar values.
+  \item \code{u.sd}: density-weighted population standard deviation of the scalar values.
+  \item \code{sigma.eff}: local effective RMS smoothing bandwidth in coordinate units.
+  \item \code{neff}: local effective number of particles contributing to the scalar estimate.
+}
 
 If \code{v} is an N-by-2 matrix, the additional list item \code{transport} contains the following fields:
 \itemize{
@@ -100,7 +106,7 @@ If \code{v} is an N-by-2 matrix, the additional list item \code{transport} conta
   \item \code{J}: net flux vector.
   \item \code{Jgross}: gross scalar flux.
   \item \code{D}: directional density vector.
-  \item \code{E}: density-weighted second moment of speed.
+  \item \code{E}: second moment density of speed.
   \item \code{ux}, \code{uy}: Cartesian components of the density-weighted mean velocity.
   \item \code{ux.dir}, \code{uy.dir}: Cartesian components of the density-weighted mean directional vector.
   \item \code{net.flux}: magnitude of the net flux vector J.
@@ -117,6 +123,13 @@ If \code{v} is an N-by-2 matrix, the additional list item \code{transport} conta
 In vector mode, all transport fields are nx-by-ny matrices, except \code{J} and \code{D}, which are nx-by-ny-by-2 arrays with the Cartesian vector components along the third dimension.
 
 If \code{vmask} is supplied, the additional list item \code{scalarmasked} (scalar mode) or \code{transportmasked} (vector mode) has the same structure as \code{scalar} or \code{transport}, respectively, but describes only the selected particles.
+
+The densities \code{scalar$rho} and \code{transport$rho} differ from
+\code{field} only in that they exclude particles with nonfinite scalar
+values or velocity components, respectively. All densities use the same
+smoothing kernels, bandwidths and probability normalization, determined
+from the full particle population. If all values of \code{v} are finite,
+these densities equal \code{field} up to numerical precision.
 }
 \description{
 Produces a two-dimensional kernel density estimate on a regular grid from a D-dimensional (D >= 2) point set, optionally including weighted scalar fields or velocity-dependent transport fields and coherence diagnostics.
