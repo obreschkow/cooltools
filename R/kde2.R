@@ -24,7 +24,7 @@
 #'   \item \code{"gaussian"} (1): Fixed smoothing based on the global 2D effective particle density; a spatially constant Gaussian bandwidth.
 #'   \item \code{"local"} (2): Adaptive smoothing based on 2D single-pixel density; an ultra-fast approximation when many particles occupy each pixel in the regions of interest.
 #'   \item \code{"regional"} (3): Adaptive smoothing based on 2D neighbourhood density (expanding square neighbourhoods); robust to low pixel occupancy and largely independent of grid resolution.
-#'   \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space; typically used for 3D position coordinates.
+#'   \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space.
 #'   \item \code{"manual"} (5): Custom particle-dependent smoothing with Gaussian bandwidths specified by \code{sigma}.
 #' }
 #' @param probability logical flag. If TRUE, the output density field is normalized such that \code{sum(field)*dpixel^2=1}. If FALSE (default), \code{sum(field)*dpixel^2} equals the effective number of particles (or effective mass, if weights are given) within the output window, including particle fractions smoothed into the window and excluding particle fractions smoothed out of it. Transport fields use the same normalization as the full density field.
@@ -38,9 +38,9 @@
 #' }
 #' The backends use the same normalized discrete kernels, with Gaussian kernels truncated at approximately three standard deviations and zero exterior boundary conditions.
 #' @param v optional numeric N-vector of scalar values or N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite scalar values or velocity pairs are excluded from moment estimation but not from density or bandwidth estimation. If NULL, no moment fields are calculated.
-#' @param vmask optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.
+#' @param vmask optional logical N-element vector selecting particles for additional masked scalar or transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked estimates use the same smoothing kernels, bandwidths and probability normalization as the corresponding unmasked estimates.
 #'
-#' @param nthreads non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.
+#' @param nthreads non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 0 selects the available concurrency reported by RcppParallel; 1 uses serial execution. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.
 #' @details
 #'
 #' \strong{Kernel density estimation}
@@ -254,7 +254,7 @@
 #'   \item \code{algorithm}: name of the smoothing algorithm used.
 #' }
 #'
-#' If \code{v} is an N-vector, \code{transport} contains seven nx-by-ny matrices:
+#' If \code{v} is an N-vector, \code{scalar} contains seven nx-by-ny matrices:
 #' \code{rho} (density of particles with finite scalar values), \code{J} (weighted scalar density),
 #' \code{u} (weighted mean), \code{E} (weighted second moment density),
 #' \code{u.sd} (weighted population standard deviation), \code{sigma.eff} (effective RMS bandwidth)
@@ -282,7 +282,7 @@
 #'
 #' In vector mode, all transport fields are nx-by-ny matrices, except \code{J} and \code{D}, which are nx-by-ny-by-2 arrays with the Cartesian vector components along the third dimension.
 #'
-#' If \code{vmask} is supplied, the additional list item \code{transportmasked} has the same structure as \code{transport}, but describes only the selected particles.
+#' If \code{vmask} is supplied, the additional list item \code{scalarmasked} (scalar mode) or \code{transportmasked} (vector mode) has the same structure as \code{scalar} or \code{transport}, respectively, but describes only the selected particles.
 #'
 #' @author Danail Obreschkow
 #'
@@ -336,7 +336,7 @@
 #' set.seed(1)
 #' x = matrix(rnorm(2e4),ncol=2)
 #' g = kde2(x,n=100,algorithm='regional',v=x[,1]+rnorm(nrow(x)))
-#' graphics::image(g$x,g$y,g$transport$u,asp=1,main='Mean scalar value')
+#' graphics::image(g$x,g$y,g$scalar$u,asp=1,main='Mean scalar value')
 #'
 #' # Transport example: rotating particle distribution
 #' set.seed(1)
@@ -367,8 +367,7 @@
 #' @export
 kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
                 smoothing = 1, sigma=NULL, sigma.min=0, sigma.max=Inf,
-                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL,
-                method="auto", v=NULL, vmask=NULL, nthreads=0L) {
+                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=0L) {
 
   if (length(nthreads)!=1L || !is.numeric(nthreads) || !is.finite(nthreads) || nthreads<0 || nthreads>.Machine$integer.max || nthreads!=floor(nthreads)) stop("nthreads must be a non-negative integer.")
   nthreads = as.integer(nthreads)
@@ -916,8 +915,13 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       effective[ok] = moments$rho[ok]^2/moments$Q[ok]
       list(rho=moments$rho,J=array(c(moments$Jx,moments$Jy),c(nx,ny,2)),Jgross=moments$Jgross,D=array(c(moments$Dx,moments$Dy),c(nx,ny,2)),E=moments$E,ux=ratio(moments$Jx),uy=ratio(moments$Jy),ux.dir=ratio(moments$Dx),uy.dir=ratio(moments$Dy),net.flux=sqrt(moments$Jx^2+moments$Jy^2),gross.flux=moments$Jgross,directed.density=Dnorm,Cdir=bounded(Jnorm,moments$Jgross),Cnorm=bounded(moments$Jgross,rms),C=bounded(Jnorm,rms),A=bounded(moments$Jx*moments$Dx+moments$Jy*moments$Dy,Jnorm*Dnorm,-1,1),sigma.eff=sqrt(ratio(moments$B)),neff=effective)
     }
-    out$transport = finish.transport(moments)
-    if (masked) out$transportmasked = finish.transport(moments.masked)
+    if (scalar) {
+      out$scalar = finish.transport(moments)
+      if (masked) out$scalarmasked = finish.transport(moments.masked)
+    } else {
+      out$transport = finish.transport(moments)
+      if (masked) out$transportmasked = finish.transport(moments.masked)
+    }
   }
   return(out)
 

@@ -52,7 +52,7 @@ kde2(
   \item \code{"gaussian"} (1): Fixed smoothing based on the global 2D effective particle density; a spatially constant Gaussian bandwidth.
   \item \code{"local"} (2): Adaptive smoothing based on 2D single-pixel density; an ultra-fast approximation when many particles occupy each pixel in the regions of interest.
   \item \code{"regional"} (3): Adaptive smoothing based on 2D neighbourhood density (expanding square neighbourhoods); robust to low pixel occupancy and largely independent of grid resolution.
-  \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space; typically used for 3D position coordinates.
+  \item \code{"knn"} (4): Adaptive smoothing based on N-dimensional neighbourhood density (nearest-neighbour distances); largely independent of grid resolution and able to account for structure in higher-dimensional coordinate space.
   \item \code{"manual"} (5): Custom particle-dependent smoothing with Gaussian bandwidths specified by \code{sigma}.
 }}
 
@@ -72,9 +72,9 @@ The backends use the same normalized discrete kernels, with Gaussian kernels tru
 
 \item{v}{optional numeric N-vector of scalar values or N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite scalar values or velocity pairs are excluded from moment estimation but not from density or bandwidth estimation. If NULL, no moment fields are calculated.}
 
-\item{vmask}{optional logical N-element vector selecting particles for additional masked transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked transport uses the same smoothing kernels, bandwidths and probability normalization as the full transport estimate.}
+\item{vmask}{optional logical N-element vector selecting particles for additional masked scalar or transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked estimates use the same smoothing kernels, bandwidths and probability normalization as the corresponding unmasked estimates.}
 
-\item{nthreads}{non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 1 uses serial execution; 0 selects the available concurrency reported by RcppParallel. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.}
+\item{nthreads}{non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 0 selects the available concurrency reported by RcppParallel; 1 uses serial execution. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.}
 }
 \value{
 Returns a list containing the following items:
@@ -88,7 +88,7 @@ Returns a list containing the following items:
   \item \code{algorithm}: name of the smoothing algorithm used.
 }
 
-If \code{v} is an N-vector, \code{transport} contains seven nx-by-ny matrices:
+If \code{v} is an N-vector, \code{scalar} contains seven nx-by-ny matrices:
 \code{rho} (density of particles with finite scalar values), \code{J} (weighted scalar density),
 \code{u} (weighted mean), \code{E} (weighted second moment density),
 \code{u.sd} (weighted population standard deviation), \code{sigma.eff} (effective RMS bandwidth)
@@ -116,7 +116,7 @@ If \code{v} is an N-by-2 matrix, the additional list item \code{transport} conta
 
 In vector mode, all transport fields are nx-by-ny matrices, except \code{J} and \code{D}, which are nx-by-ny-by-2 arrays with the Cartesian vector components along the third dimension.
 
-If \code{vmask} is supplied, the additional list item \code{transportmasked} has the same structure as \code{transport}, but describes only the selected particles.
+If \code{vmask} is supplied, the additional list item \code{scalarmasked} (scalar mode) or \code{transportmasked} (vector mode) has the same structure as \code{scalar} or \code{transport}, respectively, but describes only the selected particles.
 }
 \description{
 Produces a two-dimensional kernel density estimate on a regular grid from a D-dimensional (D >= 2) point set, optionally including weighted scalar fields or velocity-dependent transport fields and coherence diagnostics.
@@ -370,7 +370,7 @@ graphics::par(oldpar)
 set.seed(1)
 x = matrix(rnorm(2e4),ncol=2)
 g = kde2(x,n=100,algorithm='regional',v=x[,1]+rnorm(nrow(x)))
-graphics::image(g$x,g$y,g$transport$u,asp=1,main='Mean scalar value')
+graphics::image(g$x,g$y,g$scalar$u,asp=1,main='Mean scalar value')
 
 # Transport example: rotating particle distribution
 set.seed(1)
