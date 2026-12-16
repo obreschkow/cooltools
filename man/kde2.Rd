@@ -22,7 +22,8 @@ kde2(
   method = "auto",
   v = NULL,
   vmask = NULL,
-  nthreads = 0L
+  nthreads = 0L,
+  sub = 8L
 )
 }
 \arguments{
@@ -64,7 +65,7 @@ kde2(
 
 \item{method}{character string specifying the convolution backend:
 \itemize{
-  \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including fast kernel stamping for local and separable Gaussian convolution for regional where appropriate.
+  \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including sparse kernel stamping and separable Gaussian convolution for local and regional where appropriate.
   \item \code{"direct"}: uses direct spatial convolution.
   \item \code{"fft"}: uses Fourier-based convolution via EBImage.
 }
@@ -75,6 +76,8 @@ The backends use the same normalized discrete kernels, with Gaussian kernels tru
 \item{vmask}{optional logical N-element vector selecting particles for additional masked scalar or transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked estimates use the same smoothing kernels, bandwidths and probability normalization as the corresponding unmasked estimates.}
 
 \item{nthreads}{non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 0 selects the available concurrency reported by RcppParallel; 1 uses serial execution. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.}
+
+\item{sub}{Positive integer specifying the resolution of the logarithmic bandwidth discretization used by the local, regional, knn and manual algorithms. Consecutive Gaussian kernel bandwidths are spaced by a constant factor \eqn{\sigma_{i+1}/\sigma_i=2^{1/\mathrm{sub}}}{2^(1/sub)}. The default of 8 corresponds to a bandwidth spacing of approximately 9\%. Smaller values can modestly reduce computation time at the expense of accuracy and may introduce artificial structures in the smoothed fields. Larger values improve accuracy at an increased computational cost. This argument has no effect on the histogram and gaussian algorithms. Zero bandwidths use an identity kernel; bandwidth limits may truncate the logarithmic sequence.}
 }
 \value{
 Returns a list containing the following items:

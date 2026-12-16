@@ -51,7 +51,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace Nabo
 {
 	using namespace std;
-	
+
 	template<typename T>
 	NearestNeighbourSearch<T>::NearestNeighbourSearch(const Matrix& cloud, const Index dim, const unsigned creationOptionFlags):
 		cloud(cloud),
@@ -65,7 +65,7 @@ namespace Nabo
 		if (cloud.rows() == 0)
 			throw runtime_error("Cloud has 0 dimensions");
 	}
-	
+
 	template<typename T>
 	unsigned long NearestNeighbourSearch<T>::knn(const Vector& query, IndexVector& indices, Vector& dists2, const Index k, const T epsilon, const unsigned optionFlags, const T maxRadius) const
 	{
@@ -85,7 +85,7 @@ namespace Nabo
 		dists2 = dists2Matrix.col(0);
 		return stats;
 	}
-	
+
 	template<typename T>
 	void NearestNeighbourSearch<T>::checkSizesKnn(const Matrix& query, const IndexMatrix& indices, const Matrix& dists2, const Index k, const unsigned optionFlags, const Vector* maxRadii) const
 	{
@@ -116,8 +116,8 @@ namespace Nabo
 		if (optionFlags > maxOptionFlagsValue)
 			throw runtime_error((boost::format("OR-ed value of option flags (%1%) is larger than maximal valid value (%2%)") % optionFlags % maxOptionFlagsValue).str());
 	}
-	
-	
+
+
 	template<typename T>
 	NearestNeighbourSearch<T>* NearestNeighbourSearch<T>::create(const Matrix& cloud, const Index dim, const SearchType preferedType, const unsigned creationOptionFlags, const Parameters& additionalParameters)
 	{
@@ -140,7 +140,7 @@ namespace Nabo
 			default: throw runtime_error("Unknown search type");
 		}
 	}
-	
+
 	template<typename T>
 	NearestNeighbourSearch<T>* NearestNeighbourSearch<T>::createBruteForce(const Matrix& cloud, const Index dim, const unsigned creationOptionFlags)
 	{
@@ -148,7 +148,7 @@ namespace Nabo
 			throw runtime_error("Your space must have at least one dimension");
 		return new BruteForceSearch<T>(cloud, dim, creationOptionFlags);
 	}
-	
+
 	template<typename T>
 	NearestNeighbourSearch<T>* NearestNeighbourSearch<T>::createKDTreeLinearHeap(const Matrix& cloud, const Index dim, const unsigned creationOptionFlags, const Parameters& additionalParameters)
 	{
@@ -156,7 +156,7 @@ namespace Nabo
 			throw runtime_error("Your space must have at least one dimension");
 		return new KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<T, IndexHeapBruteForceVector<int,T> >(cloud, dim, creationOptionFlags, additionalParameters);
 	}
-	
+
 	template<typename T>
 	NearestNeighbourSearch<T>* NearestNeighbourSearch<T>::createKDTreeTreeHeap(const Matrix& cloud, const Index dim, const unsigned creationOptionFlags, const Parameters& additionalParameters)
 	{
@@ -164,7 +164,7 @@ namespace Nabo
 			throw runtime_error("Your space must have at least one dimension");
 		return new KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<T, IndexHeapSTL<int,T> >(cloud, dim, creationOptionFlags, additionalParameters);
 	}
-	
+
 	template struct NearestNeighbourSearch<float>;
 	template struct NearestNeighbourSearch<double>;
 }
@@ -210,7 +210,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace Nabo
 {
 	using namespace std;
-	
+
 	template<typename T>
 	BruteForceSearch<T>::BruteForceSearch(const Matrix& cloud, const Index dim, const unsigned creationOptionFlags):
 		NearestNeighbourSearch<T>::NearestNeighbourSearch(cloud, dim, creationOptionFlags)
@@ -228,7 +228,7 @@ namespace Nabo
 		}
 #endif // EIGEN3_API
 	}
-	
+
 
 	template<typename T>
 	unsigned long BruteForceSearch<T>::knn(const Matrix& query, IndexMatrix& indices, Matrix& dists2, const Index k, const T epsilon, const unsigned optionFlags, const T maxRadius) const
@@ -236,18 +236,18 @@ namespace Nabo
 		const Vector maxRadii(Vector::Constant(query.cols(), maxRadius));
 		return knn(query, indices, dists2, maxRadii, k, epsilon, optionFlags);
 	}
-	
+
 	template<typename T>
 	unsigned long BruteForceSearch<T>::knn(const Matrix& query, IndexMatrix& indices, Matrix& dists2, const Vector& maxRadii, const Index k, const T epsilon, const unsigned optionFlags) const
 	{
 		checkSizesKnn(query, indices, dists2, k, optionFlags, &maxRadii);
-		
+
 		const bool allowSelfMatch(optionFlags & NearestNeighbourSearch<T>::ALLOW_SELF_MATCH);
 		const bool sortResults(optionFlags & NearestNeighbourSearch<T>::SORT_RESULTS);
 		const bool collectStatistics(creationOptionFlags & NearestNeighbourSearch<T>::TOUCH_STATISTICS);
-		
+
 		IndexHeapSTL<Index, T> heap(k);
-		
+
 		for (int c = 0; c < query.cols(); ++c)
 		{
 			const T maxRadius(maxRadii[c]);
@@ -263,7 +263,7 @@ namespace Nabo
 					heap.replaceHead(i, dist);
 			}
 			if (sortResults)
-				heap.sort();	
+				heap.sort();
 			heap.getData(indices.col(c), dists2.col(c));
 		}
 		if (collectStatistics)
@@ -271,7 +271,7 @@ namespace Nabo
 		else
 			return 0;
 	}
-	
+
 	template struct BruteForceSearch<float>;
 	template struct BruteForceSearch<double>;
 }
@@ -327,9 +327,9 @@ namespace Nabo
 {
 	//! \ingroup private
 	//@{
-	
+
 	using namespace std;
-	
+
 	//! Return the number of bit required to store a value
 	/** \param v value to store
 	 * \return number of bits required
@@ -345,7 +345,7 @@ namespace Nabo
 		}
 		return 64;
 	}
-	
+
 	//! Return the index of the maximum value of a vector
 	/** \param v vector
 	 * \return index of maximum value, 0 if the vector is empty
@@ -365,31 +365,31 @@ namespace Nabo
 		}
 		return maxIdx;
 	}
-	
+
 	// OPT
 	template<typename T, typename Heap>
 	pair<T,T> KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<T, Heap>::getBounds(const BuildPointsIt first, const BuildPointsIt last, const unsigned dim)
 	{
 		T minVal(boost::numeric::bounds<T>::highest());
 		T maxVal(boost::numeric::bounds<T>::lowest());
-		
+
 		for (BuildPointsCstIt it(first); it != last; ++it)
 		{
 			const T val(cloud.coeff(dim, *it));
 			minVal = min(val, minVal);
 			maxVal = max(val, maxVal);
 		}
-		
+
 		return make_pair(minVal, maxVal);
 	}
-	
+
 	template<typename T, typename Heap>
 	unsigned KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<T, Heap>::buildNodes(const BuildPointsIt first, const BuildPointsIt last, const Vector minValues, const Vector maxValues)
 	{
 		const int count(last - first);
 		assert(count >= 1);
 		const unsigned pos(nodes.size());
-		
+
 		//cerr << count << endl;
 		if (count <= int(bucketSize))
 		{
@@ -406,14 +406,14 @@ namespace Nabo
 			nodes.push_back(Node(createDimChildBucketSize(dim, count),initBucketsSize));
 			return pos;
 		}
-		
+
 		// find the largest dimension of the box
 		const unsigned cutDim = argMax<T>(maxValues - minValues);
 		const T idealCutVal((maxValues(cutDim) + minValues(cutDim))/2);
-		
+
 		// get bounds from actual points
 		const pair<T,T> minMaxVals(getBounds(first, last, cutDim));
-		
+
 		// correct cut following bounds
 		T cutVal;
 		if (idealCutVal < minMaxVals.first)
@@ -422,7 +422,7 @@ namespace Nabo
 			cutVal = minMaxVals.second;
 		else
 			cutVal = idealCutVal;
-		
+
 		int l(0);
 		int r(count-1);
 		// partition points around cutVal
@@ -452,7 +452,7 @@ namespace Nabo
 			++l; --r;
 		}
 		const int br2 = l; // now: points[br1..br2-1] == cutVal < points[br2..count-1]
-		
+
 		// find best split index
 		int leftCount;
 		if (idealCutVal < minMaxVals.first)
@@ -480,22 +480,22 @@ namespace Nabo
 			cerr << "minMaxVals.second: " << minMaxVals.second << endl;
 		}*/
 		assert(leftCount < count);
-		
+
 		// update bounds for left
 		Vector leftMaxValues(maxValues);
 		leftMaxValues[cutDim] = cutVal;
 		// update bounds for right
 		Vector rightMinValues(minValues);
 		rightMinValues[cutDim] = cutVal;
-		
+
 		// add this
 		nodes.push_back(Node(0, cutVal));
-		
+
 		// recurse
 		const unsigned _UNUSED leftChild = buildNodes(first, first + leftCount, minValues, leftMaxValues);
 		assert(leftChild == pos + 1);
 		const unsigned rightChild = buildNodes(first + leftCount, last, rightMinValues, maxValues);
-		
+
 		// write right child index and return
 		nodes[pos].dimChildBucketSize = createDimChildBucketSize(cutDim, rightChild);
 		return pos;
@@ -518,14 +518,14 @@ namespace Nabo
 			nodes.push_back(Node(createDimChildBucketSize(this->dim, cloud.cols()),uint32_t(0)));
 			return;
 		}
-		
+
 		const uint64_t maxNodeCount((0x1UL << (32-dimBitCount)) - 1);
 		const uint64_t estimatedNodeCount(cloud.cols() / (bucketSize / 2));
 		if (estimatedNodeCount > maxNodeCount)
 		{
 			throw runtime_error((boost::format("Cloud has a risk to have more nodes (%1%) than the kd-tree allows (%2%). The kd-tree has %3% bits for dimensions and %4% bits for node indices") % estimatedNodeCount % maxNodeCount % dimBitCount % (32-dimBitCount)).str());
 		}
-		
+
 		// build point vector and compute bounds
 		BuildPoints buildPoints;
 		buildPoints.reserve(cloud.cols());
@@ -541,27 +541,27 @@ namespace Nabo
 			const_cast<Vector&>(maxBound) = maxBound.cwise().max(v);
 #endif // EIGEN3_API
 		}
-		
+
 		// create nodes
 		buildNodes(buildPoints.begin(), buildPoints.end(), minBound, maxBound);
 		buildPoints.clear();
 	}
-	
+
 	template<typename T, typename Heap>
 	unsigned long KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<T, Heap>::knn(const Matrix& query, IndexMatrix& indices, Matrix& dists2, const Index k, const T epsilon, const unsigned optionFlags, const T maxRadius) const
 	{
 		checkSizesKnn(query, indices, dists2, k, optionFlags);
-		
+
 		const bool allowSelfMatch(optionFlags & NearestNeighbourSearch<T>::ALLOW_SELF_MATCH);
 		const bool sortResults(optionFlags & NearestNeighbourSearch<T>::SORT_RESULTS);
 		const bool collectStatistics(creationOptionFlags & NearestNeighbourSearch<T>::TOUCH_STATISTICS);
 		const T maxRadius2(maxRadius * maxRadius);
 		const T maxError2((1+epsilon)*(1+epsilon));
-		
+
 		assert(nodes.size() > 0);
 		Heap heap(k);
 		std::vector<T> off(dim, 0);
-		
+
 		IndexMatrix result(k, query.cols());
 		const int colCount(query.cols());
 		unsigned long leafTouchedCount(0);
@@ -571,21 +571,21 @@ namespace Nabo
 		}
 		return leafTouchedCount;
 	}
-	
+
 	template<typename T, typename Heap>
 	unsigned long KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<T, Heap>::knn(const Matrix& query, IndexMatrix& indices, Matrix& dists2, const Vector& maxRadii, const Index k, const T epsilon, const unsigned optionFlags) const
 	{
 		checkSizesKnn(query, indices, dists2, k, optionFlags, &maxRadii);
-		
+
 		const bool allowSelfMatch(optionFlags & NearestNeighbourSearch<T>::ALLOW_SELF_MATCH);
 		const bool sortResults(optionFlags & NearestNeighbourSearch<T>::SORT_RESULTS);
 		const bool collectStatistics(creationOptionFlags & NearestNeighbourSearch<T>::TOUCH_STATISTICS);
 		const T maxError2((1+epsilon)*(1+epsilon));
-		
+
 		assert(nodes.size() > 0);
 		Heap heap(k);
 		std::vector<T> off(dim, 0);
-		
+
 		IndexMatrix result(k, query.cols());
 		const int colCount(query.cols());
 		unsigned long leafTouchedCount(0);
@@ -597,14 +597,14 @@ namespace Nabo
 		}
 		return leafTouchedCount;
 	}
-	
+
 	template<typename T, typename Heap>
 	unsigned long KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<T, Heap>::onePointKnn(const Matrix& query, IndexMatrix& indices, Matrix& dists2, int i, Heap& heap, std::vector<T>& off, const T maxError2, const T maxRadius2, const bool allowSelfMatch, const bool collectStatistics, const bool sortResults) const
 	{
 		fill(off.begin(), off.end(), 0);
 		heap.reset();
 		unsigned long leafTouchedCount(0);
-		
+
 		if (allowSelfMatch)
 		{
 			if (collectStatistics)
@@ -619,20 +619,20 @@ namespace Nabo
 			else
 				recurseKnn<false, false>(&query.coeff(0, i), 0, 0, heap, off, maxError2, maxRadius2);
 		}
-		
+
 		if (sortResults)
 			heap.sort();
-		
+
 		heap.getData(indices.col(i), dists2.col(i));
 		return leafTouchedCount;
 	}
-	
+
 	template<typename T, typename Heap> template<bool allowSelfMatch, bool collectStatistics>
 	unsigned long KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<T, Heap>::recurseKnn(const T* query, const unsigned n, T rd, Heap& heap, std::vector<T>& off, const T maxError2, const T maxRadius2) const
 	{
 		const Node& node(nodes[n]);
 		const uint32_t cd(getDim(node.dimChildBucketSize));
-		
+
 		if (cd == uint32_t(dim))
 		{
 			//cerr << "entering bucket " << node.bucket << endl;
@@ -708,12 +708,12 @@ namespace Nabo
 			return leafVisitedCount;
 		}
 	}
-	
+
 	template struct KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<float,IndexHeapSTL<int,float> >;
 	template struct KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<float,IndexHeapBruteForceVector<int,float> >;
 	template struct KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<double,IndexHeapSTL<int,double> >;
 	template struct KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt<double,IndexHeapBruteForceVector<int,double> >;
-	
+
 	//@}
 }
 

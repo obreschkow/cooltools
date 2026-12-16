@@ -32,15 +32,16 @@
 #' @param dx optional pixel width in coordinate units. Mutually exclusive with \code{n}. Upper grid edges are extended if necessary to preserve \code{dx} exactly.
 #' @param method character string specifying the convolution backend:
 #' \itemize{
-#'   \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including fast kernel stamping for local and separable Gaussian convolution for regional where appropriate.
+#'   \item \code{"auto"}: automatically selects a computationally efficient backend based on heuristic cost estimates, including sparse kernel stamping and separable Gaussian convolution for local and regional where appropriate.
 #'   \item \code{"direct"}: uses direct spatial convolution.
 #'   \item \code{"fft"}: uses Fourier-based convolution via EBImage.
 #' }
 #' The backends use the same normalized discrete kernels, with Gaussian kernels truncated at approximately three standard deviations and zero exterior boundary conditions.
 #' @param v optional numeric N-vector of scalar values or N-by-2 matrix of projected velocity vectors, aligned with the rows of \code{x}. Nonfinite scalar values or velocity pairs are excluded from moment estimation but not from density or bandwidth estimation. If NULL, no moment fields are calculated.
 #' @param vmask optional logical N-element vector selecting particles for additional masked scalar or transport fields. Requires \code{v}. TRUE includes a particle and FALSE excludes it. Missing values are not allowed. Masked estimates use the same smoothing kernels, bandwidths and probability normalization as the corresponding unmasked estimates.
-#'
 #' @param nthreads non-negative integer specifying the maximum number of threads for nearest-neighbour searches, adaptive bandwidth searches and kernel stamping (including separable convolution). The default of 0 selects the available concurrency reported by RcppParallel; 1 uses serial execution. Other stages are not controlled by this argument. Actual concurrency may be lower than requested.
+#' @param sub Positive integer specifying the resolution of the logarithmic bandwidth discretization used by the local, regional, knn and manual algorithms. Consecutive Gaussian kernel bandwidths are spaced by a constant factor \eqn{\sigma_{i+1}/\sigma_i=2^{1/\mathrm{sub}}}{2^(1/sub)}. The default of 8 corresponds to a bandwidth spacing of approximately 9\%. Smaller values can modestly reduce computation time at the expense of accuracy and may introduce artificial structures in the smoothed fields. Larger values improve accuracy at an increased computational cost. This argument has no effect on the histogram and gaussian algorithms. Zero bandwidths use an identity kernel; bandwidth limits may truncate the logarithmic sequence.
+#'
 #' @details
 #'
 #' \strong{Kernel density estimation}
@@ -380,7 +381,7 @@
 #' @export
 kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
                 smoothing = 1, sigma=NULL, sigma.min=0, sigma.max=Inf,
-                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=0L) {
+                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=0L, sub=8L) {
 
   if (length(nthreads)!=1L || !is.numeric(nthreads) || !is.finite(nthreads) || nthreads<0 || nthreads>.Machine$integer.max || nthreads!=floor(nthreads)) stop("nthreads must be a non-negative integer.")
   nthreads = as.integer(nthreads)
@@ -446,8 +447,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
   }
 
   # Smooth one bandwidth class. Use the same Gaussian support as EBImage's
-  # default gblur (three standard deviations on each side). The original
-  # local kernels are supplied explicitly and retain their original support.
+  # default gblur (three standard deviations on each side).
   # Zero exterior values prevent circular wrap-around at the embedding edges.
   smooth.class = function(map, sigma, kernel=NULL, reference=map) {
     if (sigma<=0) return(map)
@@ -460,17 +460,17 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       G = as.double(nrow(map)+2*hh)*(ncol(map)+2*hh)
       backend = if (as.double(sum(reference!=0))*(2*hh+1)^2<8*G*log2(G)) 'direct' else 'fft'
     }
-    # For regional only, consider two one-dimensional passes. Keep explicit
+    # For local and regional, consider two one-dimensional passes. Keep explicit
     # FFT and direct methods unchanged, and retain sparse stamping for small classes.
-    if (algorithm=='regional' && method=='auto') {
+    if (algorithm %in% c('local','regional') && method=='auto') {
       L = 2*hh+1
       N = sum(reference!=0)
       G0 = as.double(length(map))
       if (L>=5 && N*L^2>2*(N+G0)*L && (N+G0)*L<8*G*log2(G)) backend = 'separable'
     }
     if (backend=='fft') {
-      # gblur constructs and normalises its Gaussian internally. For a supplied
-      # local kernel use filter2 directly to preserve its exact coefficients.
+      # gblur constructs and normalises its Gaussian internally.
+      # Supplied kernels (e.g. squared kernels for Q) use filter2.
       if (is.null(kernel)) return(EBImage::gblur(map,sigma,radius=2*hh+1,boundary=0))
       return(EBImage::filter2(map,kernel,boundary=0))
     }
@@ -602,6 +602,26 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     sd.min = max(0,sigma.min/dpixel) # [pixel]
     sd.max = min(min(nx,ny)/10,sigma.max/dpixel) # [pixel]
 
+    # Shared logarithmic bandwidth classes for all adaptive/custom algorithms.
+    # Class indices refer to bandwidths before multiplication by smoothing.
+    if (algorithm %in% c('local','regional','knn','manual')) {
+      if (length(sub)!=1 || !is.numeric(sub) || !is.finite(sub) || sub<1 || sub!=floor(sub)) stop('sub must be a positive integer.')
+      if (length(smoothing)!=1 || !is.finite(smoothing) || smoothing<=0) stop('smoothing must be positive and finite.')
+      if (!is.finite(sd.min) || !is.finite(sd.max) || sd.max<sd.min) stop('Invalid bandwidth limits.')
+      idist.max = round(sub*log2(max(sd.max, .Machine$double.xmin)/smoothing))
+      idist.min = min(idist.max,round(sub*log2(max(0.1,sd.min/smoothing))))
+      zero.class = idist.min-1
+      bandwidth.class = function(bw) {
+        i = pmax(pmin(round(sub*log2(pmax(0.1,bw))),idist.max),idist.min)
+        i[which((bw==0 & sd.min==0) | sd.max==0)] = zero.class
+        i
+      }
+      class.bandwidth = function(i) {
+        if (i==zero.class) return(0)
+        max(sd.min,min(sd.max,2^(i/sub)*smoothing))
+      }
+    }
+
     if (algorithm%in%c('histogram','gaussian')) {
 
       field = if (is.null(cells)) griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field else kde2BaseGrid(cells,ww,nr,nc,FALSE,1)$mass/area
@@ -629,35 +649,6 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       }
 
     } else if (algorithm=='local') {
-
-      # parameters fixed by developer
-      smoothing.scaling = 3.5*sqrt(neff/pi)/15 # compensate for the stamping routine's internal factor 15
-      d = 0.1 # step between standard deviations in pixels
-      n.sd = 3 # number of standard deviations considered
-
-      # make smoothing kernels
-      n.pix = nx*ny
-      sd.max = max(2*d,sd.max)
-      sd = seq(0,sd.max,by=d) # list of standard deviations
-      n.kernels = length(sd)
-      kernel = {}
-      kernel[[1]] = matrix(c(0,0,0,0,1,0,0,0,0),3,3)
-      kern.index = rep(1,n.kernels)
-      kern.length = rep(9,n.kernels)
-
-      for (i in seq(2,n.kernels)) {
-        kern.index[i] = kern.index[i-1]+kern.length[i-1]
-        hh = ceiling(sd[i]*n.sd)
-        if (hh>h) {
-          n.kernels = i-1
-          break
-        }
-        n.side = 2*hh+1 # number of pixels per side
-        r2 = seq(-hh,hh)^2
-        kernel[[i]] = exp(-outer(r2,r2,'+')/2/sd[i]^2)
-        kernel[[i]] = kernel[[i]]/sum(kernel[[i]])
-        kern.length[i] = n.side^2
-      }
 
       if (!is.null(cells)) {
         unequal = !is.null(w) && any(w!=w[1])
@@ -690,65 +681,45 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         }
       }
 
+      # Quantize the source-pixel bandwidths on the shared logarithmic grid.
+      occupied = which(map>0)
+      bins = bandwidth.class(3.5*sqrt(neff/pi)/sqrt(count[occupied]))
+      field = matrix(0,nrow(map),ncol(map))
       if (transport) {
-        # Reuse the exact source-pixel counts and kernel indices of local.
-        # Signed moments need a stamping routine that does not discard negative values.
         if (masked) {
           grids = moment.grid.masked(seq_len(npoints))
           g = grids$full
           gm = grids$selected
           rm(grids)
         } else g = moment.grid(seq_len(npoints))
-        # Match the original C++ bandwidth rounding and truncation.
-        # For B, multiply the source density by its bandwidth squared.
-        # For Q, square the kernel coefficients, not the binned mass.
-        occupied = which(map>0)
-        bins = pmin(n.kernels-1,floor(pmin(sd.max,pmax(sd.min,(15*(smoothing*smoothing.scaling))/sqrt(count[occupied])))/d+0.5))+1
-        fast.moments = function(g) {
-          z = moments
-          if (method!='fft') {
-            g[,,ib][occupied] = g[,,1][occupied]*(sd[bins]*dpixel)^2
-            a = kde2stampFastMoments(g,count,smoothing*smoothing.scaling,sd.min,sd.max,d,n.kernels,unlist(kernel),kern.index,kern.length,nthreads)
-            z = setNames(lapply(seq_len(nm),function(j) a[,,j]),moment.names)
-          } else {
-            z = lapply(z,function(a) a*0)
-            for (i in unique(bins)) {
-              sel = occupied[bins==i]
-              for (j in c(seq_len(nm-2L),iq)) {
-                a = matrix(0,nrow(map),ncol(map)); a[sel] = g[,,j][sel]
-                f = smooth.class(a,sd[i],if (j==iq) kernel[[i]]^2 else kernel[[i]])
-                z[[j]] = z[[j]]+f
-                if (j==1) z[[ib]] = z[[ib]]+f*(sd[i]*dpixel)^2
-              }
-            }
-          }
-          z
-        }
-        moments = fast.moments(g)
-        if (masked) moments.masked = fast.moments(gm)
       }
-
-      if (method!='fft') {
-        # Preserve the original single-pass stamping path, including its speed.
-        field = kde2stampxx(map, count, h, smoothing*smoothing.scaling, sd.min, sd.max, d, n.kernels, unlist(kernel), kern.index, kern.length, nthreads)[h+(1:(nx+2*h)),h+(1:(ny+2*h))]
-      } else {
-        # Match C++ round() for nonnegative bandwidths (half rounds upward).
-        occupied = which(map>0)
-        bins = pmin(n.kernels-1,floor(pmin(sd.max,pmax(sd.min,15*(smoothing*smoothing.scaling)/sqrt(count[occupied])))/d+0.5))+1
-        field = matrix(0,nrow(map),ncol(map))
-        for (i in unique(bins)) {
-          sel = occupied[bins==i]
-          g = matrix(0,nrow(map),ncol(map)); g[sel] = map[sel]
-          field = field+smooth.class(g,sd[i],kernel[[i]])
+      # Reuse the existing compiled class convolution backend. No changes to
+      # the legacy C++ stamping interface are required.
+      for (i in unique(bins)) {
+        sel = occupied[bins==i]
+        bandwidth = class.bandwidth(i)
+        reference = matrix(0,nrow(map),ncol(map))
+        reference[sel] = map[sel]
+        density = smooth.class(reference,bandwidth)
+        field = field+density
+        if (transport) {
+          class.moments = function(g) {
+            a = array(0,dim(g))
+            for (j in seq_len(nm)) a[,,j][sel] = g[,,j][sel]
+            smooth.moments(a,bandwidth,reference,density)
+          }
+          z = class.moments(g)
+          for (j in seq_len(nm)) moments[[j]] = moments[[j]]+z[[j]]
+          if (masked) {
+            z = class.moments(gm)
+            for (j in seq_len(nm)) moments.masked[[j]] = moments.masked[[j]]+z[[j]]
+          }
         }
       }
 
     } else if (algorithm%in%c('knn','manual','regional')) {
 
       direct.classes = FALSE
-      sub = ifelse(npoints<5e3,2,1) # stepping of smoothing kernel in factors of 2^(1/sub)
-      idist.min = round(sub*log2(max(0.1,sd.min)/smoothing))
-      idist.max = round(sub*log2(sd.max/smoothing))
 
       if (algorithm=='knn') {
 
@@ -764,8 +735,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         }
         if (scalar && length(nn)==1L && npoints>1L) nn = rep(nn,npoints)
         nn = nn/dpixel # distance to the kth other particle, in pixels
-        idist = round(log2(nn*smoothing.scaling)*sub)
-        idist = lim(idist,idist.min,idist.max)
+        idist = bandwidth.class(nn*smoothing.scaling)
 
       } else if (algorithm=='regional') {
 
@@ -774,7 +744,6 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         # The kth other particle excludes the query particle, whereas the centred square includes it.
         # Use the same small neighbour count as knn, plus the source particle.
         if (!is.finite(smoothing) || smoothing<=0) stop('regional requires positive finite smoothing')
-        if (sd.max<=0) stop('regional requires positive sigma.max')
         if (!is.null(cells)) {
           grids.base = kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (is.null(w) || max(w)==0) 1 else max(w))
           if (is.null(w)) { m = grids.base$count; q = m } else {
@@ -794,25 +763,24 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         # The C++ estimator returns r/sqrt(pi); multiply by 2 to obtain the
         # equal-area circular radius and by 3.5 to match 2D knn. Limit the
         # search radius accordingly, rather than searching to the final kernel width.
-        bw = 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
+        bw = if (sd.max==0) matrix(0,nrow(m),ncol(m)) else 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
         # Assign each particle the bandwidth of its source pixel. Match the regular
         # embedding grid, including points exactly on the upper boundary.
         if (!is.null(cells) && all(delta==dpixel)) {
-          cell.class = pmax(pmin(round(log2(pmax(0.1,bw))*sub),idist.max),idist.min)
+          cell.class = bandwidth.class(bw)
           direct.classes = !transport && all(is.finite(cell.class)) && (is.null(w) || all(is.finite(w)))
           if (!direct.classes) idist = cell.class[cells+1L]
         } else {
           ix = pmax(1,pmin(nrow(m),floor((x[,1]-xlim.frame[1])/dpixel)+1))
           iy = pmax(1,pmin(ncol(m),floor((x[,2]-ylim.frame[1])/dpixel)+1))
-          idist = round(log2(pmax(0.1,bw[cbind(ix,iy)]))*sub)
-          idist = pmax(pmin(idist,idist.max),idist.min)
+          idist = bandwidth.class(bw[cbind(ix,iy)])
         }
 
       } else {
 
         if (is.null(sigma)) stop('sigma N-vector must be provided for manual algorithm')
-        idist = round(log2(sigma/dpixel)*sub)
-        idist = pmax(pmin(idist,idist.max),idist.min)
+        if (any(!is.finite(sigma) | sigma<0)) stop('sigma must be finite and non-negative.')
+        idist = bandwidth.class(sigma/dpixel)
 
       }
 
@@ -837,8 +805,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         } else {
           g = if (!is.null(class.grids)) list(field=class.grids[[j]]/area) else griddata(x[sel,1:2,drop=FALSE],w=w[sel],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')
         }
-        sigma = 2^(i/sub)*smoothing
-        if (algorithm=='regional') sigma = max(sd.min,min(sd.max,sigma))
+        sigma = class.bandwidth(i)
         density = smooth.class(g$field,sigma)
         if (transport) add.moments(sel,sigma,g$field,density)
         field = field+density
