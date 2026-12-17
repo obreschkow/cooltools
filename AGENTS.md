@@ -84,3 +84,9 @@ getrusage(RUSAGE_SELF) and includes resident native/C++ memory, runtime,
 input construction, warm-up and all repeats. It measures the process
 high-water mark, so startup can hide small changes. Neither measure is
 cumulative allocation volume. Do not add them together.
+
+For supplemental 100-million-particle density tests run scaling.R with
+one index from 0 through 3 per process using the temporary KDE_LIB and
+KDE_RSS from run.sh. Compare its digest against results/scale5new-<index>.csv
+before interpreting timings. These scaling runs supplement the 48 cases.
+See tools/kde2/OPTIMISATION.md for accepted and rejected trials.

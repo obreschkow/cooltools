@@ -3,7 +3,7 @@
 library(cooltools,lib.loc=Sys.getenv("KDE_LIB"))
 dyn.load(Sys.getenv("KDE_RSS"))
 a <- as.integer(commandArgs(TRUE)[1])
-stopifnot(a %in% c(0L,3L))
+stopifnot(a %in% 0:3)
 set.seed(725)
 N <- 100000000L
 x <- matrix(0,N,2)

@@ -136,3 +136,23 @@ transport chunk copies with native read-only views, preserving the global
 edge decision, per-chunk reductions and class order. Test real simulation
 distributions, cropped windows and high edge occupancy before generalising
 the synthetic 100M results. Keep the rejected copy shortcut out of that work.
+
+## Density series starting at 9104063
+
+The 100M stress test now includes Gaussian and local density. Files
+scale5new-0 through scale5new-3 record the starting build. Each cycle
+runs the 100 frozen checks, three edge checks and 72 differential density
+checks (density-check.R against results/check5.txt). Compare full CSVs
+against baseline.csv and the previous accepted build in comparisonN.csv.
+The supplementary pairN-build CSV columns are algorithm, digest, median
+milliseconds and five single-thread timings. These runs use identical
+seeds across builds. No extra dependencies.
+
+### 6. Weight validation
+
+Five 10M validation passes took 172 ms with the original chunk slices and
+31 ms using base min. Use the latter for double density weights, keeping
+the original missing-value behaviour and transport path. All 175 checks
+passed and all 48 cases were measured. Histogram density10m fell from
+98.5 to 81.0 ms with 30 MiB less R heap and 151 MiB less RSS.
+Accepted after paired validation (104 to 81 ms histogram, all digests equal).

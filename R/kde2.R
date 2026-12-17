@@ -416,7 +416,9 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       if (!is.vector(w)) stop('If given, w must be a vector.')
       if (length(w) != npoints.all) stop('If given, w must be a N-vector.')
     }
-    if (length(w)>1e6L) {
+    if (!transport && is.double(w) && length(w)>0 && !is.na(lowest <- min(w))) {
+      negative = lowest<0
+    } else if (length(w)>1e6L) {
       negative = FALSE
       for (start in seq.int(1,length(w),by=1e6L)) {
         z = any(w[seq.int(start,min(length(w),start+1e6L-1))]<0)
