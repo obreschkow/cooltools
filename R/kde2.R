@@ -830,7 +830,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         area = prod(delta)
         if (!fused) cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
         ww = if (is.null(w)) numeric(0) else as.numeric(w)
-        edge.cells = fused && !transport && is.null(cells) && algorithm=="local" &&
+        edge.cells = fused && !transport && is.null(cells) && algorithm %in% c("local","regional") &&
                      is.finite(area) && area>0 &&
                      (is.null(w) || (is.double(w) && getOption("datatable.optimize",Inf)>=2))
         if (edge.cells)
@@ -999,7 +999,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           # finiteness without a particle-sized logical temporary.
           max.weight = if (!is.null(binned)) scale else if (is.null(w)) 1 else max(w)
           if (!is.null(binned) || !is.null(cells)) {
-            grids.base = if (!is.null(binned)) binned else kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (max.weight==0) 1 else max.weight)
+            grids.base = if (!is.null(binned)) binned else kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (max.weight==0) 1 else max.weight,edge.cells)
             if (is.null(w)) { m = grids.base$count; q = m } else {
               m = grids.base$m/area*dpixel^2; q = grids.base$q/area*dpixel^2
             }
@@ -1020,7 +1020,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           bw = if (sd.max==0) matrix(0,nrow(m),ncol(m)) else 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
           # Assign each particle the bandwidth of its source pixel. Match the regular
           # embedding grid, including points exactly on the upper boundary.
-          if (!is.null(binned) || (!is.null(cells) && all(delta==dpixel))) {
+          if (!is.null(binned) || (!is.null(cells) && !edge.cells && all(delta==dpixel))) {
             cell.class = bandwidth.class(bw)
             direct.classes = !transport && all(is.finite(cell.class)) && is.finite(max.weight)
             if (!direct.classes) {

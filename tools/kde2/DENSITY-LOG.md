@@ -34,3 +34,12 @@ separate rounding of squared weights. All 240 checks passed. 1024 and 2048
 medians fell from 2828/3942 to 325/858 ms with identical digests and lower
 peaks. On unaffected 512 inputs paired timings varied in both directions
 (172 to 189, reversed 184 to 171). No new peak breach.
+
+## 19. Regional edge gridding (accepted)
+
+Reuse right-closed indices for weighted regional base grids, but compute
+bandwidth assignments on the original floor convention. All 240 checks
+passed. 1024 fell from 2702 to 618 ms, and 2048 from 3628 to 1792
+(repeat 1859). At 2048 heap rose 11.9%, justified by the repeated
+near-doubling in speed and reduced RSS. The 512 paired result differed
+by 1%. The 2048 profile still spent 60% in griddata for class deposition.

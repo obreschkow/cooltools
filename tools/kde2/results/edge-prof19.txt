@@ -1,0 +1,10 @@
+Algorithm 3
+                     self.time self.pct total.time total.pct
+"forderv"                1.385    40.32      1.385     40.32
+".Call"                  0.610    17.76      0.610     17.76
+"griddata"               0.295     8.59      2.060     59.97
+"pmin"                   0.220     6.40      0.220      6.40
+"kde2"                   0.190     5.53      3.435    100.00
+"gforce"                 0.140     4.08      0.175      5.09
+"pmax"                   0.090     2.62      0.310      9.02
+".cacheGenericTable"     0.070     2.04      0.070      2.04
