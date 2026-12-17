@@ -563,6 +563,33 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   if (regional) first.reserve(mass.size());
   int kept=0;
   const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
+  // Nearby moment values share a cache line on dense weighted inputs.
+  // Bound the temporary storage, and unpack only after deposition.
+  if (effective && weight && n/16>=mass.size() && mass.size()<=524288) {
+    struct Bin { double mass, count, m, q; };
+    std::vector<Bin> bins(mass.size());
+    for (int i=0; i<n; ++i) {
+      if ((i & 1048575)==0) checkUserInterrupt();
+      const int cell=frame.cell(i);
+      if (cell<0) return R_NilValue;
+      Bin& bin=bins[cell];
+      if (regional && bin.count==0) first.push_back(cell);
+      const double value=weight[i], z=value/scale;
+      bin.mass+=value;
+      bin.count+=1.;
+      bin.m+=z;
+      bin.q+=z*z;
+    }
+    for (R_xlen_t j=0; j<mass.size(); ++j) {
+      const Bin& bin=bins[j];
+      mass[j]=bin.mass;
+      if (local) count[j]=bin.count;
+      m[j]=bin.m;
+      q[j]=bin.q;
+    }
+    return List::create(_["mass"]=mass,_["n"]=n,_["first"]=first,
+                        _["count"]=count,_["m"]=m,_["q"]=q);
+  }
   // Bound scratch storage to 16 MiB and use only well-populated grids.
   if (!weight && !regional && nthreads>1 && n>=1000000 && n/16>=mass.size()) {
     const int parts=std::min(nthreads,int((16*1024*1024/sizeof(int))/mass.size()));

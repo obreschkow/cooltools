@@ -50,3 +50,14 @@ The previous 2048 profile identified repeated ordering when the 128 MiB
 class-grid limit was exceeded. Use the selected right-closed indices for
 each class. 2048 regional 1792 to 1134 ms, heap 2546 to 1845 MiB and
 RSS 3637 to 2368 MiB. 1024 and 2048 digests unchanged. 240 checks passed.
+
+## 21. Cache-local weighted cells (accepted)
+
+Keep four moments together in a temporary array capped at 16 MiB for
+dense adaptive calls. Bin order and arithmetic stay unchanged. At 100M
+the matched previous vs trial medians were 1.383 to 0.632 seconds (local)
+and 1.539 to 0.669 seconds (regional), with identical digests and less than
+1% difference in either peak. 10M paired improvements 159 to 78 and
+168 to 84 ms. All 240 checks passed. Manual vector (unaffected) hit 616
+MiB twice. Alternating 21/20/20/21 returned 598/599/500/574 MiB at an
+identical 293.5 MiB R heap. See pairednoise21.csv.
