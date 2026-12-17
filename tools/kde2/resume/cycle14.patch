@@ -1,0 +1,42 @@
+--- a/src/nabo.h
++++ b/src/nabo.h
+@@ -367,6 +367,9 @@
+ 		
+ 		//! virtual destructor
+ 		virtual ~NearestNeighbourSearch() {}
++
++		// Original cloud column for a self-query in storage order.
++		virtual Index queryIndex(Index i) const { return i; }
+ 		
+ 	protected:
+ 		//! constructor
+--- a/src/nabo_private.h
++++ b/src/nabo_private.h
+@@ -213,6 +213,8 @@
+ 		unsigned long recurseKnn(const T* query, const unsigned n, T rd, Heap& heap, std::vector<T>& off, const T maxError, const T maxRadius2) const;
+ 		
+ 	public:
++		Index queryIndex(Index i) const override { return buckets[i].index; }
++
+ 		//! constructor, calls NearestNeighbourSearch<T>(cloud)
+ 		KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt(const Matrix& cloud, const Index dim, const unsigned creationOptionFlags, const Parameters& additionalParameters);
+ 		virtual unsigned long knn(const Matrix& query, IndexMatrix& indices, Matrix& dists2, const Index k, const T epsilon, const unsigned optionFlags, const T maxRadius) const;
+--- a/src/nabo_parallel.cpp
++++ b/src/nabo_parallel.cpp
+@@ -726,11 +726,14 @@
+   void operator()(std::size_t begin, std::size_t end) {
+     for (std::size_t b=begin; b<end; b+=4096) {
+       const Eigen::Index m=std::min<std::size_t>(4096,end-b);
+-      Eigen::MatrixXd q=cloud.middleCols(b,m);
++      // Neighbouring leaves share much of the search path. Gather each
++      // block in leaf order and scatter distances back to the input rows.
++      Eigen::MatrixXd q(cloud.rows(),m);
++      for (Eigen::Index j=0;j<m;++j) q.col(j)=cloud.col(tree.queryIndex(b+j));
+       Nabo::NNSearchD::IndexMatrix idx(k,m);
+       Eigen::MatrixXd d2(k,m);
+       tree.knn(q,idx,d2,k,0.,Nabo::NNSearchD::SORT_RESULTS | Nabo::NNSearchD::ALLOW_SELF_MATCH);
+-      for(Eigen::Index j=0;j<m;++j) out[b+j]=std::sqrt(d2(k-1,j));
++      for(Eigen::Index j=0;j<m;++j) out[tree.queryIndex(b+j)]=std::sqrt(d2(k-1,j));
+     }
+   }
+ };

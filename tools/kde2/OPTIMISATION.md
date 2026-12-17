@@ -243,3 +243,20 @@ Cycle 15 remains open (manual bandwidth grouping). Then rerun scaling.R
 for 0:3, verify-large.R and final reporting. Baseline and fixtures unchanged.
 
 The primary cycle 14 sweep completed all 48 rows before the pause. Check supplementary pair14 files for completeness.
+
+### 14. Leaf-ordered KNN queries (accepted on resumption)
+
+Cycle 13 was committed as a075c9f. The 14b build uses consistent virtual
+declarations and compiled without the override warning. The existing Nabo
+tree already contains a permutation in its leaf buckets. Read that order
+directly, then write each distance to its input position. No new sort,
+tree, permutation, external library or change to the neighbour metric.
+The original 14 and rebuilt 14b 48-case sweeps and 190 checks completed.
+Paired 1M KNN 1513 to 677 ms and 1091 to 591 ms on repeat. Both digests
+agreed. KNN 1M peak heap unchanged vs 13, RSS up 1.9 MiB (<1%).
+
+Manual vector RSS crossed the cap in both sweeps (614 and 611 MiB).
+The same untouched case on unmodified 7179c4d measured 616 MiB in
+confirm0.csv, and 14b repeated at 513 MiB in confirm14b.csv vs the
+historical 500 MiB. All readings retained. The original patch under
+resume/ is historical only and should not be reapplied.

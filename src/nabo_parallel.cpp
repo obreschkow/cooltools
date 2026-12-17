@@ -726,11 +726,14 @@ struct NaboWorker : RcppParallel::Worker {
   void operator()(std::size_t begin, std::size_t end) {
     for (std::size_t b=begin; b<end; b+=4096) {
       const Eigen::Index m=std::min<std::size_t>(4096,end-b);
-      Eigen::MatrixXd q=cloud.middleCols(b,m);
+      // Neighbouring leaves share much of the search path. Gather each
+      // block in leaf order and scatter distances back to the input rows.
+      Eigen::MatrixXd q(cloud.rows(),m);
+      for (Eigen::Index j=0;j<m;++j) q.col(j)=cloud.col(tree.queryIndex(b+j));
       Nabo::NNSearchD::IndexMatrix idx(k,m);
       Eigen::MatrixXd d2(k,m);
       tree.knn(q,idx,d2,k,0.,Nabo::NNSearchD::SORT_RESULTS | Nabo::NNSearchD::ALLOW_SELF_MATCH);
-      for(Eigen::Index j=0;j<m;++j) out[b+j]=std::sqrt(d2(k-1,j));
+      for(Eigen::Index j=0;j<m;++j) out[tree.queryIndex(b+j)]=std::sqrt(d2(k-1,j));
     }
   }
 };

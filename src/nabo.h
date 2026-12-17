@@ -367,6 +367,9 @@ namespace Nabo
 		
 		//! virtual destructor
 		virtual ~NearestNeighbourSearch() {}
+
+		// Original cloud column for a self-query in storage order.
+		virtual Index queryIndex(Index i) const { return i; }
 		
 	protected:
 		//! constructor

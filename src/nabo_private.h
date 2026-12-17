@@ -213,6 +213,8 @@ namespace Nabo
 		unsigned long recurseKnn(const T* query, const unsigned n, T rd, Heap& heap, std::vector<T>& off, const T maxError, const T maxRadius2) const;
 		
 	public:
+		virtual Index queryIndex(Index i) const { return buckets[i].index; }
+
 		//! constructor, calls NearestNeighbourSearch<T>(cloud)
 		KDTreeUnbalancedPtInLeavesImplicitBoundsStackOpt(const Matrix& cloud, const Index dim, const unsigned creationOptionFlags, const Parameters& additionalParameters);
 		virtual unsigned long knn(const Matrix& query, IndexMatrix& indices, Matrix& dists2, const Index k, const T epsilon, const unsigned optionFlags, const T maxRadius) const;
