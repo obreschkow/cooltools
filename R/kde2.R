@@ -830,7 +830,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         area = prod(delta)
         if (!fused) cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
         ww = if (is.null(w)) numeric(0) else as.numeric(w)
-        edge.cells = fused && !transport && is.null(cells) && algorithm %in% c("local","regional") &&
+        edge.cells = fused && !transport && is.null(cells) && algorithm %in% c("local","regional","knn","manual") &&
                      is.finite(area) && area>0 &&
                      (is.null(w) || (is.double(w) && getOption("datatable.optimize",Inf)>=2))
         if (edge.cells)
@@ -1072,7 +1072,17 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           if (direct.classes) {
             g = list(field=kde2AdaptiveClassGrid(grids.base$mass,cell.class,i,area))
           } else {
-            g = if (!is.null(class.grids)) list(field=class.grids[[j]]/area) else griddata(x[sel,1:2,drop=FALSE],w=w[sel],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')
+            g = if (!is.null(class.grids)) {
+              list(field=class.grids[[j]]/area)
+            } else if (is.null(binned) && edge.cells) {
+              # Large class sets exceed the dense grid budget. Deposit one
+              # class at a time using the already selected right-closed cells.
+              weights = if (is.null(w)) numeric(0) else ww[sel]
+              list(field=kde2MassGrid(cells[sel],weights,nr,nc)/area)
+            } else {
+              griddata(x[sel,1:2,drop=FALSE],w=w[sel],n=c(nx,ny)+2*h,
+                       min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')
+            }
           }
           sigma = class.bandwidth(i)
           density = smooth.class(g$field,sigma)

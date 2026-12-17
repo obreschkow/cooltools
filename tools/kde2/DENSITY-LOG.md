@@ -43,3 +43,10 @@ passed. 1024 fell from 2702 to 618 ms, and 2048 from 3628 to 1792
 (repeat 1859). At 2048 heap rose 11.9%, justified by the repeated
 near-doubling in speed and reduced RSS. The 512 paired result differed
 by 1%. The 2048 profile still spent 60% in griddata for class deposition.
+
+## 20. Class-at-a-time edge accumulation (accepted)
+
+The previous 2048 profile identified repeated ordering when the 128 MiB
+class-grid limit was exceeded. Use the selected right-closed indices for
+each class. 2048 regional 1792 to 1134 ms, heap 2546 to 1845 MiB and
+RSS 3637 to 2368 MiB. 1024 and 2048 digests unchanged. 240 checks passed.
