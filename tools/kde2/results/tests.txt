@@ -1,0 +1,101 @@
+PASS interface
+PASS histogram FALSE density
+PASS histogram FALSE scalar
+PASS histogram FALSE vector
+PASS histogram FALSE scalarmasked
+PASS histogram FALSE transportmasked
+PASS histogram TRUE density
+PASS histogram TRUE scalar
+PASS histogram TRUE vector
+PASS histogram TRUE scalarmasked
+PASS histogram TRUE transportmasked
+PASS histogram direct
+PASS histogram fft
+PASS histogram outside
+PASS gaussian FALSE density
+PASS gaussian FALSE scalar
+PASS gaussian FALSE vector
+PASS gaussian FALSE scalarmasked
+PASS gaussian FALSE transportmasked
+PASS gaussian TRUE density
+PASS gaussian TRUE scalar
+PASS gaussian TRUE vector
+PASS gaussian TRUE scalarmasked
+PASS gaussian TRUE transportmasked
+PASS gaussian direct
+PASS gaussian fft
+PASS gaussian outside
+PASS local FALSE density
+PASS local FALSE scalar
+PASS local FALSE vector
+PASS local FALSE scalarmasked
+PASS local FALSE transportmasked
+PASS local TRUE density
+PASS local TRUE scalar
+PASS local TRUE vector
+PASS local TRUE scalarmasked
+PASS local TRUE transportmasked
+PASS local direct
+PASS local fft
+PASS local outside
+PASS regional FALSE density
+PASS regional FALSE scalar
+PASS regional FALSE vector
+PASS regional FALSE scalarmasked
+PASS regional FALSE transportmasked
+PASS regional TRUE density
+PASS regional TRUE scalar
+PASS regional TRUE vector
+PASS regional TRUE scalarmasked
+PASS regional TRUE transportmasked
+PASS regional direct
+PASS regional fft
+PASS regional outside
+PASS knn FALSE density
+PASS knn FALSE scalar
+PASS knn FALSE vector
+PASS knn FALSE scalarmasked
+PASS knn FALSE transportmasked
+PASS knn TRUE density
+PASS knn TRUE scalar
+PASS knn TRUE vector
+PASS knn TRUE scalarmasked
+PASS knn TRUE transportmasked
+PASS knn direct
+PASS knn fft
+PASS knn outside
+PASS manual FALSE density
+PASS manual FALSE scalar
+PASS manual FALSE vector
+PASS manual FALSE scalarmasked
+PASS manual FALSE transportmasked
+PASS manual TRUE density
+PASS manual TRUE scalar
+PASS manual TRUE vector
+PASS manual TRUE scalarmasked
+PASS manual TRUE transportmasked
+PASS manual direct
+PASS manual fft
+PASS manual outside
+PASS single
+PASS integer
+PASS default algorithm
+PASS zero weights
+PASS parallel
+PASS error 1
+PASS error 2
+PASS error 3
+PASS error 4
+PASS error 5
+PASS error 6
+PASS error 7
+PASS error 8
+PASS error 9
+PASS error 10
+PASS error 11
+PASS error 12
+PASS error 13
+PASS error 14
+PASS error 15
+PASS chunk boundary
+PASS weighted edge grids 7, 128 and 513

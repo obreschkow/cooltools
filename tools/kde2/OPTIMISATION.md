@@ -107,3 +107,32 @@ digests across baseline, cycle 3 and cycle 4. Histogram fell from 1.329 to
 1.108 s and RSS from 6073 to 5310 MiB. The cycle 4 regional stress test
 overlapped a short profile at the end. Cycle 3 regional used the identical
 code path and ran in 2.234 s vs 4.120 s originally.
+
+## Cycle 5 — reuse the regional maximum
+
+See density4.txt and weight-scans.txt. Ten repetitions of the old double
+maximum and finite scan on 10M weights took 254 ms vs 55 ms for one max
+and a scalar check. Negative weights are already rejected. Compute max once
+after selection, reuse for scaling, and avoid a per-particle logical array
+when assessing finiteness. All 100 checks and three additional edge checks
+passed. The 12 mandatory complete serialized outputs matched the original
+build (verify0.txt and verify5.txt). Weighted regional density10m took 325
+and 307 ms vs 380 and 373 ms in cycle 4. See 5.csv, comparison5.csv and
+repeat5.csv. The first 100M run took 3.075 s vs 2.254 s on cycle 4 so we
+reran in 4/5/5/4 order with identical data and fresh processes.
+
+Accepted. Matched 100M repeats took 3.262 and 3.231 s in cycle 4 vs
+3.029 and 3.064 s in cycle 5. RSS dropped about 380 MiB. The change in
+machine speed across the session is larger than this improvement.
+All 100M digests agreed per algorithm. The final primary sweep met the
+cumulative peak cap across 48 cases. Masked vector Gaussian 100k took
+175 ms vs 97 historically and 166 on the fresh control. Vector histogram
+100k heap was 5.6% above historical on both trial and unchanged control.
+There is no accepted code change in the masked vector fast path.
+Treat its measured differences as unresolved variation, not gains.
+
+Stopped after five trials. The next substantial opportunity is to avoid
+transport chunk copies with native read-only views, preserving the global
+edge decision, per-chunk reductions and class order. Test real simulation
+distributions, cropped windows and high edge occupancy before generalising
+the synthetic 100M results. Keep the rejected copy shortcut out of that work.

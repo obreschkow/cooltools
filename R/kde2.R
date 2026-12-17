@@ -949,8 +949,11 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           # The kth other particle excludes the query particle, whereas the centred square includes it.
           # Use the same small neighbour count as knn, plus the source particle.
           if (!is.finite(smoothing) || smoothing<=0) stop('regional requires positive finite smoothing')
+          # Weights are non-negative, so a finite maximum also establishes
+          # finiteness without a particle-sized logical temporary.
+          max.weight = if (is.null(w)) 1 else max(w)
           if (!is.null(cells)) {
-            grids.base = kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (is.null(w) || max(w)==0) 1 else max(w))
+            grids.base = kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (max.weight==0) 1 else max.weight)
             if (is.null(w)) { m = grids.base$count; q = m } else {
               m = grids.base$m/area*dpixel^2; q = grids.base$q/area*dpixel^2
             }
@@ -958,7 +961,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
             m = griddata(x[,1:2,drop=FALSE],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='counts')$field
             q = m
           } else {
-            ws = if (max(w)>0) w/max(w) else w
+            ws = if (max.weight>0) w/max.weight else w
             m = griddata(x[,1:2,drop=FALSE],w=ws,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field*dpixel^2
             q = griddata(x[,1:2,drop=FALSE],w=ws^2,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field*dpixel^2
           }
@@ -973,7 +976,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           # embedding grid, including points exactly on the upper boundary.
           if (!is.null(cells) && all(delta==dpixel)) {
             cell.class = bandwidth.class(bw)
-            direct.classes = !transport && all(is.finite(cell.class)) && (is.null(w) || all(is.finite(w)))
+            direct.classes = !transport && all(is.finite(cell.class)) && is.finite(max.weight)
             if (!direct.classes) idist = cell.class[cells+1L]
           } else {
             ix = pmax(1,pmin(nrow(m),floor((x[,1]-xlim.frame[1])/dpixel)+1))
