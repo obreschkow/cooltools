@@ -573,13 +573,14 @@ BEGIN_RCPP
 END_RCPP
 }
 // kde2WeightRange
-SEXP kde2WeightRange(NumericVector w);
-RcppExport SEXP _cooltools_kde2WeightRange(SEXP wSEXP) {
+SEXP kde2WeightRange(NumericVector w, bool validateOnly);
+RcppExport SEXP _cooltools_kde2WeightRange(SEXP wSEXP, SEXP validateOnlySEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
-    rcpp_result_gen = Rcpp::wrap(kde2WeightRange(w));
+    Rcpp::traits::input_parameter< bool >::type validateOnly(validateOnlySEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2WeightRange(w, validateOnly));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -651,7 +652,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2Support", (DL_FUNC) &_cooltools_kde2Support, 1},
     {"_cooltools_kde2ClassGroups", (DL_FUNC) &_cooltools_kde2ClassGroups, 3},
     {"_cooltools_kde2EdgeCells", (DL_FUNC) &_cooltools_kde2EdgeCells, 7},
-    {"_cooltools_kde2WeightRange", (DL_FUNC) &_cooltools_kde2WeightRange, 1},
+    {"_cooltools_kde2WeightRange", (DL_FUNC) &_cooltools_kde2WeightRange, 2},
     {"_cooltools_kde2EffectiveCount", (DL_FUNC) &_cooltools_kde2EffectiveCount, 5},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}

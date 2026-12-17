@@ -399,7 +399,11 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
   if (transport && (!is.numeric(v) || (scalar && length(v)!=npoints.all) || (!scalar && (!is.matrix(v) || nrow(v)!=npoints.all || ncol(v)!=2)))) stop('v must be a numeric N-vector or N-by-2 matrix aligned with x.')
   masked = !is.null(vmask)
   if (masked && (!transport || !is.logical(vmask) || !is.null(dim(vmask)) || length(vmask)!=npoints.all || anyNA(vmask))) stop("vmask requires v and must be a logical N-vector without NA.")
-  if (!is.null(sigma)) {
+  # A single manual bandwidth remains constant after cropping.
+  fixed.manual = !transport && length(sigma)==1 && is.numeric(sigma) &&
+    !is.object(sigma) && is.null(dim(sigma)) &&
+    (identical(algorithm,"manual") || identical(algorithm,5L) || identical(algorithm,5))
+  if (!is.null(sigma) && !fixed.manual) {
     if (length(sigma)==1) sigma=rep(sigma,npoints.all)
     if (length(sigma)!=npoints.all) stop('sigma must be a vector with the same number of elements as rows in x')
   }
@@ -416,7 +420,10 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       if (!is.vector(w)) stop('If given, w must be a vector.')
       if (length(w) != npoints.all) stop('If given, w must be a N-vector.')
     }
-    if (!transport && is.double(w) && length(w)>0 && !is.null(bounds <- kde2WeightRange(w))) {
+    # Histograms need validation only, without a serial min/max reduction.
+    histogram = identical(algorithm,"histogram") || identical(algorithm,0) || identical(algorithm,0L)
+    if (!transport && is.double(w) && length(w)>0 &&
+        !is.null(bounds <- kde2WeightRange(w,histogram))) {
       negative = FALSE
     } else if (length(w)>1e6L) {
       negative = FALSE
@@ -556,7 +563,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         (is.null(w) || is.double(w)) && npoints.all >= as.double(nr)*nc) {
       local.grid = algorithm=="local"
       regional.grid = algorithm=="regional"
-      scale = if (!is.null(w)) bounds[2] else 1
+      scale = if (!is.null(w) && algorithm!="histogram") bounds[2] else 1
       unequal = local.grid && !is.null(w) && bounds[1]!=scale
       effective = unequal || (regional.grid && !is.null(w))
       if (!regional.grid || (all(delta==dpixel) && is.finite(scale))) {
@@ -821,7 +828,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         intact = fused && !transport && npoints==npoints.all
         if (!intact && !(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
         if (!is.null(w) && !intact) w = w[s]
-        if (!is.null(sigma) && !intact) sigma = sigma[s]
+        if (!is.null(sigma) && !fixed.manual && !intact) sigma = sigma[s]
 
         # Shared source indices for density gridding. Preserve the original
         # griddata path for edge cases and unusually large grids.
@@ -971,6 +978,11 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           }
         }
 
+      } else if (fixed.manual && !is.null(cells)) {
+        if (!is.finite(sigma) || sigma<0) stop('sigma must be finite and non-negative.')
+        bandwidth = class.bandwidth(bandwidth.class(sigma/dpixel))
+        field = smooth.class(kde2MassGrid(cells,ww,nr,nc)/area,bandwidth)
+
       } else if (algorithm%in%c('knn','manual','regional')) {
 
         direct.classes = FALSE
@@ -1044,6 +1056,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
           if (is.null(sigma)) stop('sigma N-vector must be provided for manual algorithm')
           if (any(!is.finite(sigma) | sigma<0)) stop('sigma must be finite and non-negative.')
+          if (fixed.manual) sigma = rep(sigma,npoints)
           idist = bandwidth.class(sigma/dpixel)
 
         }

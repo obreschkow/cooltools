@@ -806,7 +806,11 @@ IntegerVector kde2EdgeCells(NumericMatrix x, double xmin, double ymin,
 // Validate ordinary density weights while finding their common scale.
 // Preserve the R checks and their diagnostics for exceptional values.
 // [[Rcpp::export]]
-SEXP kde2WeightRange(NumericVector w) {
+SEXP kde2WeightRange(NumericVector w, bool validateOnly=false) {
+  if (validateOnly) {
+    for (double z : w) if (!(z>=0)) return R_NilValue;
+    return LogicalVector::create(true);
+  }
   double low=R_PosInf, high=0;
   for (double z : w) {
     if (!(z>=0)) return R_NilValue;

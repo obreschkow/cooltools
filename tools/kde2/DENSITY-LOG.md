@@ -110,3 +110,53 @@ and 48 workloads passed. Large local improved 45 to 42 ms, with a
 separate 1M repeat of 51 to 41 ms (local27.csv in 27,26 order).
 10M 512 timing flat, R peak down 20.6 MiB. Same output hashes at
 1024 and 2048, saving 118 and 116 MiB of R heap respectively.
+
+## 28. Sparse local convolution input (rejected)
+
+The profile still showed matrix construction and native calls.
+Gathering the positive cells in C++ and passing support to the
+backend selector passed 240 checks and 48 benchmarks. The 1M pair
+slowed from 38.6 to 41.5 ms and tied on repetition. The 2048 gain
+shrank from 11% to 2% on reversal (repeat28.csv, 28 then 27).
+Insufficient benefit for another helper and branch.
+
+## 29. Planar Nabo distance loop (rejected)
+
+The query took 359 of 520 ms for 1M points with k=6. Unrolling
+two coordinates in the existing Nabo bucket loop passed 240 checks
+and 48 benchmarks but tied at 583 vs 581 ms, then lost 600 vs 586
+in reverse order (repeat29.csv). Kept the generic loop.
+
+## 30. Constant manual bandwidth and final validation (accepted as 30b)
+
+The manual profile shows substantial allocation alongside FFT filtering.
+A single supplied sigma creates identical classes. Keep it scalar after
+cropping and deposit into one mass grid, retaining the manual bandwidth
+quantisation and filtering rules. At 10M, constant.R gave 188 to 82 ms
+(185 to 81 on reversal), 790 to 534 MiB R peak and 1174 to 855 MiB RSS.
+The final build repeated at 82 ms. All four serialized output checksums
+match. The script also checks scalar vs repeated values on 18 cropped
+weighted and unweighted inputs. Particle-specific sigma remains supported.
+
+Initial candidate 30 was held back. Manual vector RSS of 602 MiB repeated
+at 600 and 496 (293.5 MiB R heap throughout). The 100M serial histogram
+lost about 2% in both orders (scaleABBA30 is 15/30/30/15). Computing
+unused weight extrema in trial 22 was avoidable. Corrected this in 30b
+by using validation alone for histogram. At 100M it now takes 507 vs
+527 ms and 502 vs 532 ms on reversal. The 10M pair was 51 vs 55 ms.
+Initial30 files preserve supplemental runs prior to correction.
+
+Both builds completed all 240 checks and 48 cases. Final30 supplements
+for 30b match all 12 original 10M hashes, all 24 starting grid/thread
+hashes and all four starting and earlier 100M hashes. All 16 routing
+checks passed. No final case exceeds either original peak by 20%.
+See DENSITY-30.md, generated with Rscript tools/kde2/density-final.R 30b.
+Recheck files prefix standard benchmark rows with the trial identifier.
+
+Rechecks for 30b/15/30b found large KNN at 586/592/592 ms.
+Local vector RSS repeated at 618/507/507 MiB. Regional 10M RSS
+was 847/836/852 MiB with more than twice the speed. For rows 1,3,7,
+batch30b.csv uses run.R through its warmup, then nine batches of 100
+calls separated by gc(), recording version, row, median ms per call
+and nine samples. Local small and histogram dense overlapped or improved
+in ABBA order. Small histogram cost about one extra microsecond per call.

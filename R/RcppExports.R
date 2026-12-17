@@ -117,8 +117,8 @@ kde2EdgeCells <- function(x, xmin, ymin, width, height, nr, nc) {
     .Call('_cooltools_kde2EdgeCells', PACKAGE = 'cooltools', x, xmin, ymin, width, height, nr, nc)
 }
 
-kde2WeightRange <- function(w) {
-    .Call('_cooltools_kde2WeightRange', PACKAGE = 'cooltools', w)
+kde2WeightRange <- function(w, validateOnly = FALSE) {
+    .Call('_cooltools_kde2WeightRange', PACKAGE = 'cooltools', w, validateOnly)
 }
 
 kde2EffectiveCount <- function(count, m, q, area, pixelArea) {
