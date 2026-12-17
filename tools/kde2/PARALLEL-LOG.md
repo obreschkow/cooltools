@@ -81,3 +81,11 @@ stay within 16 MiB. Enable above 4M. 10M four/eight threads fell
 47/46 to 25/23 ms, confirmed in reverse (unweightedP38, 38 then 35b).
 R peak unchanged, RSS rose 9–18 MiB (1–2.3%) for nearly double speed.
 All 96 additional checks in parallel-extra.R passed.
+
+## 39. Equal local weights (accepted)
+
+Use ordered mass and count updates without the two scaled grids when
+weight extrema coincide. Eight threads 77 to 44 ms, reverse repeat
+84 to 43 (equalP39 in 39 then 38 order). Peak R unchanged, RSS up 4 to
+16 MiB. Four threads use the same path at 10M as before. 96 additional
+checks passed including non-integer constant weights and zero weights.

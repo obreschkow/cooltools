@@ -628,6 +628,13 @@ struct RoutedMass : RcppParallel::Worker {
             m[c]+=z;
             q[c]+=z*z;
           }
+        } else if (count) {
+          // Equal local weights still require ordered double additions.
+          for (int j=bound[t]; j<bound[t+1]; ++j) {
+            const int c=hits[j].cell;
+            mass[c]+=weight[hits[j].row];
+            count[c]+=1.;
+          }
         } else {
           for (int j=bound[t]; j<bound[t+1]; ++j)
             mass[hits[j].cell]+=weight[hits[j].row];
@@ -659,7 +666,7 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   if (regional) first.reserve(mass.size());
   int kept=0;
   const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
-  const bool routeAdaptive=effective && n/16>=mass.size() &&
+  const bool routeAdaptive=(effective || local) && n/16>=mass.size() &&
     (!local || nthreads>=6 || n>=16000000);
   const bool routeGaussian=requireAll && !local && !regional && n/16>=mass.size();
   if (weight && (!requireAll || routeAdaptive || routeGaussian) && nthreads>=4 && n>=1000000 &&
@@ -669,8 +676,10 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
     if (routeAdaptive) {
       if (local) bins.count=count.begin();
       else bins.seen=seen.data();
-      bins.m=m.begin();
-      bins.q=q.begin();
+      if (effective) {
+        bins.m=m.begin();
+        bins.q=q.begin();
+      }
       bins.scale=scale;
     }
     WeightSums sums;

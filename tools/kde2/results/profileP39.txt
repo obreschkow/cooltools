@@ -1,0 +1,10 @@
+Algorithm 2
+                     total.time total.pct self.time self.pct
+"kde2"                    1.327    100.00     0.088     6.63
+"run"                     1.327    100.00     0.000     0.00
+".Call"                   1.212     91.33     1.212    91.33
+"kde2BinDensity"          1.147     86.44     0.001     0.08
+"smooth.class"            0.051      3.84     0.000     0.00
+"kde2stampClass"          0.029      2.19     0.000     0.00
+"kde2stampSeparable"      0.020      1.51     0.000     0.00
+"all"                     0.012      0.90     0.012     0.90
