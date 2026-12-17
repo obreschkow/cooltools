@@ -821,7 +821,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         intact = fused && !transport && npoints==npoints.all
         if (!intact && !(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
         if (!is.null(w) && !intact) w = w[s]
-        if (!is.null(sigma)) sigma = sigma[s]
+        if (!is.null(sigma) && !intact) sigma = sigma[s]
 
         # Shared source indices for density gridding. Preserve the original
         # griddata path for edge cases and unusually large grids.
@@ -1043,8 +1043,16 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           classes = kde2AdaptiveClassOrder(if (is.null(binned)) cells else binned$first,cell.class)
           class.grids = selections = NULL
         } else {
-          classes = unique(idist)
-          group = match(idist,classes)
+          # Density needs class labels in first-observation order. Avoid
+          # hashing every particle when quantised levels span a small range.
+          groups = if (!transport && is.double(idist)) kde2ClassGroups(idist,zero.class,idist.max)
+          if (is.null(groups)) {
+            classes = unique(idist)
+            group = match(idist,classes)
+          } else {
+            classes = groups$classes
+            group = groups$group
+          }
           # Cap temporary dense class grids at 128 MiB.
           class.grids = if (!is.null(cells) && !anyNA(group) && as.double(nr)*nc*length(classes)*8 <= 128*1024^2) kde2ClassGrids(cells,group,ww,nr,nc,length(classes)) else NULL
           selections = if (transport || is.null(class.grids)) split(seq_len(npoints),factor(group,levels=seq_along(classes))) else NULL

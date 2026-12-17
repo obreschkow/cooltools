@@ -109,6 +109,10 @@ kde2Support <- function(map) {
     .Call('_cooltools_kde2Support', PACKAGE = 'cooltools', map)
 }
 
+kde2ClassGroups <- function(levels, lower, upper) {
+    .Call('_cooltools_kde2ClassGroups', PACKAGE = 'cooltools', levels, lower, upper)
+}
+
 # Register entry points for exported C++ functions
 methods::setLoadAction(function(ns) {
     .Call('_cooltools_RcppExport_registerCCallable', PACKAGE = 'cooltools')

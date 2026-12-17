@@ -541,6 +541,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2ClassGroups
+SEXP kde2ClassGroups(NumericVector levels, double lower, double upper);
+RcppExport SEXP _cooltools_kde2ClassGroups(SEXP levelsSEXP, SEXP lowerSEXP, SEXP upperSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type levels(levelsSEXP);
+    Rcpp::traits::input_parameter< double >::type lower(lowerSEXP);
+    Rcpp::traits::input_parameter< double >::type upper(upperSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2ClassGroups(levels, lower, upper));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -592,6 +605,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2WeightSums", (DL_FUNC) &_cooltools_kde2WeightSums, 2},
     {"_cooltools_kde2BandwidthClasses", (DL_FUNC) &_cooltools_kde2BandwidthClasses, 6},
     {"_cooltools_kde2Support", (DL_FUNC) &_cooltools_kde2Support, 1},
+    {"_cooltools_kde2ClassGroups", (DL_FUNC) &_cooltools_kde2ClassGroups, 3},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

@@ -260,3 +260,38 @@ The same untouched case on unmodified 7179c4d measured 616 MiB in
 confirm0.csv, and 14b repeated at 513 MiB in confirm14b.csv vs the
 historical 500 MiB. All readings retained. The original patch under
 resume/ is historical only and should not be reapplied.
+
+### 15. Compact bandwidth grouping (accepted)
+
+The 14b adaptive profile identified repeated particle hashing and vector
+allocations. Replace unique and match on ordinary integral class ranges
+with a lookup table of at most 4096 entries. Retain first occurrence order
+and the generic fallback. Reuse sigma for intact density selections.
+All 190 existing checks plus ten class checks passed. See comparison15.csv
+and the independent full sweep confirm15.csv. Paired manual density 1M
+64.5 to 55.2 ms, KNN 591 to 584 ms, both output digests identical.
+Manual 1M R heap increased 15 MiB from cycle 14b, still 31 MiB below the
+original baseline. The peak limit is cumulative vs 7179c4d.
+
+Manual masked vector (100k) measured 614.9 MiB RSS in the first sweep
+(+22.9% vs original) and 532.3 MiB on repeat. The 48-case repeat passed
+the cap. No accepted grouping changes affect this transport case.
+Independent manual vector diagnostics under variable load measured
+536/765 ms on 9104063 and 1008/796 ms on cycle 15. RSS was 653–683
+and 672–689 MiB respectively. In a shared process alternating the two
+functions, medians were 665 vs 663 ms, and complete results identical.
+The native functions in this case are unchanged. Report this variation
+rather than claiming a universal timing or memory guarantee.
+
+Final 100M density results and both 48-case sweeps are in DENSITY-RESULTS.md.
+All 12 mandatory output digests and all four 100M digests matched the
+reference builds. The unweighted one- and four-thread digests matched
+the pre-parallel cycle 10 build. No extra dependencies. The existing
+RcppParallel and Nabo libraries support the required traversal and exact
+ordering. Alternative FFT implementations would require new numerical
+validation, and FFT ordering was left unchanged.
+
+The ten-cycle series 6–15 is complete. The pause notes above are historical.
+For future work test realistic nonuniform simulation subsets with many
+cropped particles, exact edges and extreme dynamic range. Avoid assuming
+weighted parallel reductions preserve sequential floating-point sums.

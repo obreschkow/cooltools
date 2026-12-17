@@ -90,3 +90,11 @@ one index from 0 through 3 per process using the temporary KDE_LIB and
 KDE_RSS from run.sh. Compare its digest against results/scale5new-<index>.csv
 before interpreting timings. These scaling runs supplement the 48 cases.
 See tools/kde2/OPTIMISATION.md for accepted and rejected trials.
+
+After the density optimisation series, run the extra checks in edges.R,
+weight-check.R, rounding.R and class-check.R with KDE_LIB set to the
+isolated build. Compare density-check.R output against results/check5.txt
+and verify-large.R against results/verify0.txt. The ten-cycle report is
+tools/kde2/DENSITY-RESULTS.md. Retain both sweeps and investigate any
+flagged row. The historical pause patch has already been applied.
+Use copies for temporary experiments and leave Dropbox files in place.

@@ -636,3 +636,26 @@ double kde2Support(NumericVector map) {
   }
   return double(occupied);
 }
+
+// Compact integral bandwidths have a small, known range. Assign labels in
+// first-particle order without unique() and match() hash tables. Fall back
+// for exceptional values and unusually fine bandwidth subdivisions.
+// [[Rcpp::export]]
+SEXP kde2ClassGroups(NumericVector levels, double lower, double upper) {
+  const double span=upper-lower;
+  if (!std::isfinite(span) || span<0 || span>4095) return R_NilValue;
+  std::vector<int> labels(int(span)+1,0);
+  std::vector<double> classes;
+  IntegerVector group=no_init(levels.size());
+  for (R_xlen_t i=0; i<levels.size(); ++i) {
+    const double offset=levels[i]-lower;
+    if (!(offset>=0 && offset<=span) || offset!=std::floor(offset)) return R_NilValue;
+    int& label=labels[int(offset)];
+    if (!label) {
+      classes.push_back(levels[i]);
+      label=classes.size();
+    }
+    group[i]=label;
+  }
+  return List::create(_["classes"]=classes,_["group"]=group);
+}
