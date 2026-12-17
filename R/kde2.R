@@ -416,8 +416,8 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       if (!is.vector(w)) stop('If given, w must be a vector.')
       if (length(w) != npoints.all) stop('If given, w must be a N-vector.')
     }
-    if (!transport && is.double(w) && length(w)>0 && !is.na(lowest <- min(w))) {
-      negative = lowest<0
+    if (!transport && is.double(w) && length(w)>0 && !is.null(bounds <- kde2WeightRange(w))) {
+      negative = FALSE
     } else if (length(w)>1e6L) {
       negative = FALSE
       for (start in seq.int(1,length(w),by=1e6L)) {
@@ -556,8 +556,8 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         (is.null(w) || is.double(w)) && npoints.all >= as.double(nr)*nc) {
       local.grid = algorithm=="local"
       regional.grid = algorithm=="regional"
-      scale = if ((local.grid || regional.grid) && !is.null(w)) max(w) else 1
-      unequal = local.grid && !is.null(w) && lowest!=scale
+      scale = if ((local.grid || regional.grid) && !is.null(w)) bounds[2] else 1
+      unequal = local.grid && !is.null(w) && bounds[1]!=scale
       effective = unequal || (regional.grid && !is.null(w))
       if (!regional.grid || (all(delta==dpixel) && is.finite(scale))) {
         binned = kde2BinDensity(x,if (is.null(w)) numeric(0) else w,xlim.frame,ylim.frame,
@@ -874,7 +874,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         if (algorithm=='gaussian' && smoothing>0) {
           N.eff = npoints
           if (!is.null(w)) {
-            scale = max(w)
+            scale = if ((!is.null(binned) || intact) && is.double(w)) bounds[2] else max(w)
             if (!transport && is.double(w) && is.finite(scale) && scale>0) {
               sums = kde2WeightSums(w,scale)
               N.eff = sums[1]^2/sums[2]

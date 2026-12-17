@@ -61,3 +61,10 @@ and 1.539 to 0.669 seconds (regional), with identical digests and less than
 168 to 84 ms. All 240 checks passed. Manual vector (unaffected) hit 616
 MiB twice. Alternating 21/20/20/21 returned 598/599/500/574 MiB at an
 identical 293.5 MiB R heap. See pairednoise21.csv.
+
+## 22. Weight range in one traversal (accepted)
+
+Avoid the separate validation and scale scans on dense inputs. Fall back
+to R validation for negative or missing values. Paired 10M Gaussian
+82 to 77 ms, local 82 to 73, regional 81 to 74. Histogram unchanged.
+240 checks passed. Row 30 RSS repeated at 592 vs 590 MiB control.

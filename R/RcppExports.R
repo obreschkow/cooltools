@@ -117,6 +117,10 @@ kde2EdgeCells <- function(x, xmin, ymin, width, height, nr, nc) {
     .Call('_cooltools_kde2EdgeCells', PACKAGE = 'cooltools', x, xmin, ymin, width, height, nr, nc)
 }
 
+kde2WeightRange <- function(w) {
+    .Call('_cooltools_kde2WeightRange', PACKAGE = 'cooltools', w)
+}
+
 # Register entry points for exported C++ functions
 methods::setLoadAction(function(ns) {
     .Call('_cooltools_RcppExport_registerCCallable', PACKAGE = 'cooltools')

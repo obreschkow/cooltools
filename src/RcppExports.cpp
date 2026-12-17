@@ -572,6 +572,17 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2WeightRange
+SEXP kde2WeightRange(NumericVector w);
+RcppExport SEXP _cooltools_kde2WeightRange(SEXP wSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2WeightRange(w));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -625,6 +636,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2Support", (DL_FUNC) &_cooltools_kde2Support, 1},
     {"_cooltools_kde2ClassGroups", (DL_FUNC) &_cooltools_kde2ClassGroups, 3},
     {"_cooltools_kde2EdgeCells", (DL_FUNC) &_cooltools_kde2EdgeCells, 7},
+    {"_cooltools_kde2WeightRange", (DL_FUNC) &_cooltools_kde2WeightRange, 1},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };
