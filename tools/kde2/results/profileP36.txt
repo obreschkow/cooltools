@@ -1,0 +1,30 @@
+Algorithm 1
+                  total.time total.pct self.time self.pct
+"kde2"                 0.758    100.00     0.044     5.80
+"run"                  0.758    100.00     0.000     0.00
+".Call"                0.693     91.42     0.693    91.42
+"kde2BinDensity"       0.624     82.32     0.000     0.00
+"kde2stampClass"       0.055      7.26     0.000     0.00
+"smooth.class"         0.055      7.26     0.000     0.00
+"all"                  0.021      2.77     0.021     2.77
+"kde2WeightRange"      0.014      1.85     0.000     0.00
+Algorithm 2
+                 total.time total.pct self.time self.pct
+"kde2"                1.272    100.00     0.073     5.74
+"run"                 1.272    100.00     0.000     0.00
+".Call"               1.118     87.89     1.118    87.89
+"kde2BinDensity"      1.050     82.55     0.000     0.00
+"smooth.class"        0.047      3.69     0.000     0.00
+"which"               0.036      2.83     0.036     2.83
+"all"                 0.031      2.44     0.031     2.44
+"kde2stampClass"      0.022      1.73     0.000     0.00
+Algorithm 3
+                  total.time total.pct self.time self.pct
+"kde2"                 1.047    100.00     0.048     4.58
+"run"                  1.047    100.00     0.000     0.00
+".Call"                0.971     92.74     0.971    92.74
+"kde2BinDensity"       0.874     83.48     0.000     0.00
+"smooth.class"         0.052      4.97     0.000     0.00
+"kde2stampClass"       0.031      2.96     0.000     0.00
+"all"                  0.025      2.39     0.025     2.39
+"kde2WeightRange"      0.019      1.81     0.000     0.00

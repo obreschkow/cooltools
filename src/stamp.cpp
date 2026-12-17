@@ -521,11 +521,12 @@ struct DensityFrame {
 struct DensityCounts : RcppParallel::Worker {
   const DensityFrame frame;
   const size_t partitions, size, rows;
-  std::vector<int> counts, kept;
+  std::vector<int> counts, kept, order, used;
 
-  DensityCounts(DensityFrame f, int parts, int n):
+  DensityCounts(DensityFrame f, int parts, int n, bool regional):
     frame(f), partitions(parts), size(f.nr*f.nc), rows(n),
-    counts(size*partitions), kept(parts) {}
+    counts(size*partitions), kept(parts),
+    order(regional ? size*partitions : 0), used(parts) {}
 
   void operator()(size_t begin, size_t end) {
     for (size_t p=begin; p<end; ++p) {
@@ -534,7 +535,11 @@ struct DensityCounts : RcppParallel::Worker {
       for (size_t i=p*rows/partitions; i<(p+1)*rows/partitions; ++i) {
         const int j=frame.cell(i);
         if (j==-2) { n=-1; break; }
-        if (j>=0) { ++dest[j]; ++n; }
+        if (j>=0) {
+          if (!order.empty() && dest[j]==0) order[p*size+used[p]++]=j;
+          ++dest[j];
+          ++n;
+        }
       }
       kept[p]=n;
     }
@@ -739,16 +744,25 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
                         _["count"]=count,_["m"]=m,_["q"]=q);
   }
   // Bound scratch storage to 16 MiB and use only well-populated grids.
-  if (!weight && !regional && nthreads>1 && n>=1000000 && n/16>=mass.size()) {
-    const int parts=std::min(nthreads,int((16*1024*1024/sizeof(int))/mass.size()));
+  if (!weight && (!regional || n>=4000000) && nthreads>1 && n>=1000000 && n/16>=mass.size()) {
+    const size_t bytes=sizeof(int)*(regional ? 2 : 1);
+    const int parts=std::min(nthreads,int((16*1024*1024/bytes)/mass.size()));
     if (parts>=2) {
-      DensityCounts bins(frame,parts,n);
+      DensityCounts bins(frame,parts,n,regional);
       RcppParallel::parallelFor(0,parts,bins,1,parts);
       for (int p=0; p<parts; ++p) {
         if (bins.kept[p]<0) return R_NilValue;
         kept+=bins.kept[p];
+        // Previous partitions already contributed to mass. A zero there
+        // identifies a cell first encountered in this partition.
+        for (int k=0; k<bins.used[p]; ++k) {
+          const int cell=bins.order[p*bins.size+k];
+          if (mass[cell]==0) first.push_back(cell);
+        }
         for (size_t j=0; j<bins.size; ++j) mass[j]+=bins.counts[p*bins.size+j];
       }
+      if (regional)
+        return List::create(_["mass"]=mass,_["n"]=kept,_["count"]=mass,_["first"]=first);
       return List::create(_["mass"]=mass,_["n"]=kept,_["count"]=mass);
     }
   }

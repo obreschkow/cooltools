@@ -59,3 +59,25 @@ Use serial local deposition below 16M with fewer than six threads after
 noisy 4-thread runs reaching 100 ms vs 68 at entry. 35b concentrated
 local 78/73 to 50/49 and regional 79/55 to 53/52. The sample is
 a heuristic and cannot guarantee balanced work in every block.
+
+## 36. Paired weight extrema (rejected)
+
+Process adjacent values together within each range to shorten the serial
+dependency chain from 34. Gaussian at eight threads improved 40 to 36 ms
+but local serial increased from 73 to 78 and regional from 81 to 84 ms
+on the repeat. The mixed result does not justify extra validation code.
+
+## 37. Smaller adaptive blocks (rejected)
+
+Binning still dominates at eight threads. Reducing block storage to
+1.5 MiB increased synchronisation. Repeats slowed local 51 to 58 ms
+and regional 53 to 58 ms. Retain 524288 rows.
+
+## 38. Unweighted regional counts (accepted)
+
+Extend the existing private integer grids with a bounded list of
+first visits per partition. Merge in partition order. Combined buffers
+stay within 16 MiB. Enable above 4M. 10M four/eight threads fell
+47/46 to 25/23 ms, confirmed in reverse (unweightedP38, 38 then 35b).
+R peak unchanged, RSS rose 9–18 MiB (1–2.3%) for nearly double speed.
+All 96 additional checks in parallel-extra.R passed.
