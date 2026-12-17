@@ -562,6 +562,8 @@ struct RoutedMass : RcppParallel::Worker {
   const DensityFrame frame;
   const double *weight;
   double *mass;
+  double *count=nullptr, *m=nullptr, *q=nullptr;
+  double scale=1;
   const int parts;
   const double factor;
   int start=0, length=0;
@@ -597,8 +599,19 @@ struct RoutedMass : RcppParallel::Worker {
       if (!deposit) { route(t); continue; }
       for (int p=0;p<parts;++p) {
         const int *bound=limits.data()+p*(parts+1);
-        for(int j=bound[t];j<bound[t+1];++j)
-          mass[hits[j].cell]+=weight[hits[j].row];
+        if (m) {
+          for (int j=bound[t]; j<bound[t+1]; ++j) {
+            const int c=hits[j].cell;
+            const double value=weight[hits[j].row], z=value/scale;
+            mass[c]+=value;
+            count[c]+=1.;
+            m[c]+=z;
+            q[c]+=z*z;
+          }
+        } else {
+          for (int j=bound[t]; j<bound[t+1]; ++j)
+            mass[hits[j].cell]+=weight[hits[j].row];
+        }
       }
     }
   }
@@ -626,9 +639,16 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   if (regional) first.reserve(mass.size());
   int kept=0;
   const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
-  if (weight && !local && !regional && !requireAll && nthreads>=4 && n>=1000000) {
+  const bool routeLocal=local && effective && n/16>=mass.size();
+  if (weight && (!requireAll || routeLocal) && nthreads>=4 && n>=1000000) {
     const int parts=std::min(8,nthreads);
     RoutedMass bins(frame,weight,mass.begin(),parts);
+    if (routeLocal) {
+      bins.count=count.begin();
+      bins.m=m.begin();
+      bins.q=q.begin();
+      bins.scale=scale;
+    }
     while (bins.start<n) {
       checkUserInterrupt();
       bins.length=std::min(n-bins.start,int(bins.cells.size()));
@@ -638,10 +658,14 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
         if (amount<0) return R_NilValue;
         kept+=amount;
       }
+      if (requireAll && kept!=bins.start+bins.length) return R_NilValue;
       bins.deposit=true;
       RcppParallel::parallelFor(0,parts,bins,1,parts);
       bins.start+=bins.length;
     }
+    if (routeLocal)
+      return List::create(_["mass"]=mass,_["n"]=n,_["first"]=first,
+                          _["count"]=count,_["m"]=m,_["q"]=q);
     return List::create(_["mass"]=mass,_["n"]=kept);
   }
   if (weight && requireAll && !local && !regional) {
