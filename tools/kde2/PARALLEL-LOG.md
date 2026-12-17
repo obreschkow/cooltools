@@ -22,3 +22,14 @@ normalised moment updates. 8 threads at 10M fell from 70 to 50 ms on
 repeat. scaleP31.csv runs 30b then 31, four then eight threads each.
 100M fell from 601/612 to 559/404 ms with identical outputs and stable
 peaks. R heap flat, 10M four-thread RSS varied by 11 MiB.
+
+## 32. Regional routing (accepted)
+
+Mark duplicate visits in the existing cell buffer during deposition,
+then read first occurrences in row order. 10M four-thread timing was
+mixed (77 ms, paired 79 to 69), eight threads 79 to 55 on repeat.
+100M 659/613 to 523/415 ms with matching hashes and stable memory
+(scaleP32, 31 then 32, four then eight). No extra particle arrays.
+customPN-kind.csv uses parallel-grid.R, previous then candidate for
+each algorithm and thread count. Kind 1 is concentrated, 2 unweighted,
+3 equal and 4 an exact boundary.

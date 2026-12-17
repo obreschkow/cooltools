@@ -562,6 +562,7 @@ struct RoutedMass : RcppParallel::Worker {
   const DensityFrame frame;
   const double *weight;
   double *mass;
+  unsigned char *seen=nullptr;
   double *count=nullptr, *m=nullptr, *q=nullptr;
   double scale=1;
   const int parts;
@@ -604,7 +605,9 @@ struct RoutedMass : RcppParallel::Worker {
             const int c=hits[j].cell;
             const double value=weight[hits[j].row], z=value/scale;
             mass[c]+=value;
-            count[c]+=1.;
+            if (count) count[c]+=1.;
+            else if (seen[c]) cells[hits[j].row-start]=-1;
+            else seen[c]=1;
             m[c]+=z;
             q[c]+=z*z;
           }
@@ -639,12 +642,13 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   if (regional) first.reserve(mass.size());
   int kept=0;
   const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
-  const bool routeLocal=local && effective && n/16>=mass.size();
-  if (weight && (!requireAll || routeLocal) && nthreads>=4 && n>=1000000) {
+  const bool routeAdaptive=effective && n/16>=mass.size();
+  if (weight && (!requireAll || routeAdaptive) && nthreads>=4 && n>=1000000) {
     const int parts=std::min(8,nthreads);
     RoutedMass bins(frame,weight,mass.begin(),parts);
-    if (routeLocal) {
-      bins.count=count.begin();
+    if (routeAdaptive) {
+      if (local) bins.count=count.begin();
+      else bins.seen=seen.data();
       bins.m=m.begin();
       bins.q=q.begin();
       bins.scale=scale;
@@ -661,9 +665,14 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
       if (requireAll && kept!=bins.start+bins.length) return R_NilValue;
       bins.deposit=true;
       RcppParallel::parallelFor(0,parts,bins,1,parts);
+      // The depositors marked repeated cells. Recover first appearances
+      // in input order, including cells whose initial weight was zero.
+      if (regional && first.size()<size_t(mass.size()))
+        for (int j=0; j<bins.length; ++j)
+          if (bins.cells[j]>=0) first.push_back(bins.cells[j]);
       bins.start+=bins.length;
     }
-    if (routeLocal)
+    if (routeAdaptive)
       return List::create(_["mass"]=mass,_["n"]=n,_["first"]=first,
                           _["count"]=count,_["m"]=m,_["q"]=q);
     return List::create(_["mass"]=mass,_["n"]=kept);
