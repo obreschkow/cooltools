@@ -129,6 +129,10 @@ kde2EffectiveCount <- function(count, m, q, area, pixelArea) {
     .Call('_cooltools_kde2EffectiveCount', PACKAGE = 'cooltools', count, m, q, area, pixelArea)
 }
 
+kde2FirstVisits <- function(cells, size) {
+    .Call('_cooltools_kde2FirstVisits', PACKAGE = 'cooltools', cells, size)
+}
+
 # Register entry points for exported C++ functions
 methods::setLoadAction(function(ns) {
     .Call('_cooltools_RcppExport_registerCCallable', PACKAGE = 'cooltools')

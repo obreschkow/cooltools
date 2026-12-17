@@ -617,6 +617,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2FirstVisits
+IntegerVector kde2FirstVisits(IntegerVector cells, int size);
+RcppExport SEXP _cooltools_kde2FirstVisits(SEXP cellsSEXP, SEXP sizeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type cells(cellsSEXP);
+    Rcpp::traits::input_parameter< int >::type size(sizeSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2FirstVisits(cells, size));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -673,6 +685,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2EdgeCells", (DL_FUNC) &_cooltools_kde2EdgeCells, 7},
     {"_cooltools_kde2WeightRange", (DL_FUNC) &_cooltools_kde2WeightRange, 2},
     {"_cooltools_kde2EffectiveCount", (DL_FUNC) &_cooltools_kde2EffectiveCount, 5},
+    {"_cooltools_kde2FirstVisits", (DL_FUNC) &_cooltools_kde2FirstVisits, 2},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

@@ -955,3 +955,22 @@ NumericMatrix kde2EffectiveCount(NumericMatrix count, NumericMatrix m,
   }
   return out;
 }
+
+// Regional transport needs the first visit to each cell in input order.
+// Merge these chunk lists in R without hashing every particle.
+// [[Rcpp::export]]
+IntegerVector kde2FirstVisits(IntegerVector cells, int size) {
+  if (size<1) stop("Invalid grid size");
+  std::vector<unsigned char> seen(size);
+  std::vector<int> first;
+  first.reserve(std::min(R_xlen_t(size),cells.size()));
+  for (int cell : cells) {
+    if (cell<0 || cell>=size) stop("Invalid cell");
+    if (!seen[cell]) {
+      seen[cell]=1;
+      first.push_back(cell+1);
+      if (first.size()==size_t(size)) break;
+    }
+  }
+  return wrap(first);
+}

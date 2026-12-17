@@ -741,9 +741,14 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         if (algorithm=='regional') {
           # Class order in the original implementation is the first
           # occurrence in particle order, including zero-weight particles.
-          mc = if (direct.vector) ch$cells+1L else kde2MomentCells(ch$x,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
-          if (!direct.vector && same.cells && any(mc!=ch$cells+1L)) same.cells = FALSE
-          u = unique(mc)
+          if (direct.vector) {
+            if (length(first.cells)==length(seen)) next
+            u = if (length(seen)<=length(ch$cells)) kde2FirstVisits(ch$cells,length(seen)) else unique(ch$cells)+1L
+          } else {
+            mc = kde2MomentCells(ch$x,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
+            if (same.cells && any(mc!=ch$cells+1L)) same.cells = FALSE
+            u = unique(mc)
+          }
           u = u[!seen[u]]
           first.cells = c(first.cells,u)
           seen[u] = TRUE
