@@ -552,13 +552,18 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     # Avoid storing particle indices when the density grid is sufficient.
     # Fall back if cropping would change the weight scale or bandwidth.
     binned = NULL
-    if (fused && !transport && algorithm %in% c("histogram","gaussian","local") &&
+    if (fused && !transport && algorithm %in% c("histogram","gaussian","local","regional") &&
         (is.null(w) || is.double(w)) && npoints.all >= as.double(nr)*nc) {
       local.grid = algorithm=="local"
-      scale = if (local.grid && !is.null(w)) max(w) else 1
+      regional.grid = algorithm=="regional"
+      scale = if ((local.grid || regional.grid) && !is.null(w)) max(w) else 1
       unequal = local.grid && !is.null(w) && lowest!=scale
-      binned = kde2BinDensity(x,if (is.null(w)) numeric(0) else w,xlim.frame,ylim.frame,
-                              nr,nc,algorithm!="histogram" && !is.null(w),local.grid,unequal,scale)
+      effective = unequal || (regional.grid && !is.null(w))
+      if (!regional.grid || (all(delta==dpixel) && is.finite(scale))) {
+        binned = kde2BinDensity(x,if (is.null(w)) numeric(0) else w,xlim.frame,ylim.frame,
+                                nr,nc,algorithm!="histogram" && !is.null(w),local.grid,
+                                regional.grid,effective,if (scale==0) 1 else scale)
+      }
     }
     if (!is.null(binned)) {
       npoints = binned$n
@@ -978,9 +983,9 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           if (!is.finite(smoothing) || smoothing<=0) stop('regional requires positive finite smoothing')
           # Weights are non-negative, so a finite maximum also establishes
           # finiteness without a particle-sized logical temporary.
-          max.weight = if (is.null(w)) 1 else max(w)
-          if (!is.null(cells)) {
-            grids.base = kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (max.weight==0) 1 else max.weight)
+          max.weight = if (!is.null(binned)) scale else if (is.null(w)) 1 else max(w)
+          if (!is.null(binned) || !is.null(cells)) {
+            grids.base = if (!is.null(binned)) binned else kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (max.weight==0) 1 else max.weight)
             if (is.null(w)) { m = grids.base$count; q = m } else {
               m = grids.base$m/area*dpixel^2; q = grids.base$q/area*dpixel^2
             }
@@ -1001,10 +1006,17 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           bw = if (sd.max==0) matrix(0,nrow(m),ncol(m)) else 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
           # Assign each particle the bandwidth of its source pixel. Match the regular
           # embedding grid, including points exactly on the upper boundary.
-          if (!is.null(cells) && all(delta==dpixel)) {
+          if (!is.null(binned) || (!is.null(cells) && all(delta==dpixel))) {
             cell.class = bandwidth.class(bw)
             direct.classes = !transport && all(is.finite(cell.class)) && is.finite(max.weight)
-            if (!direct.classes) idist = cell.class[cells+1L]
+            if (!direct.classes) {
+              if (!is.null(binned)) {
+                # Exceptional non-finite classes require individual indices.
+                cells = kde2SelectCells(x,xlim.frame[1],xlim.frame[2],ylim.frame[1],ylim.frame[2],delta[1],delta[2],nr,nc)$cells
+                ww = if (is.null(w)) numeric(0) else as.numeric(w)
+              }
+              idist = cell.class[cells+1L]
+            }
           } else {
             ix = pmax(1,pmin(nrow(m),floor((x[,1]-xlim.frame[1])/dpixel)+1))
             iy = pmax(1,pmin(ncol(m),floor((x[,2]-ylim.frame[1])/dpixel)+1))
@@ -1023,7 +1035,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         field = array(0,c(nx,ny)+2*h)
         if (direct.classes) {
           # Preserve first-particle class order, including zero-weight particles.
-          classes = kde2AdaptiveClassOrder(cells,cell.class)
+          classes = kde2AdaptiveClassOrder(if (is.null(binned)) cells else binned$first,cell.class)
           class.grids = selections = NULL
         } else {
           classes = unique(idist)

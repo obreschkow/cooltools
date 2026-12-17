@@ -1,0 +1,19 @@
+Algorithm 0
+                 total.time total.pct mem.total self.time self.pct
+"kde2"                0.140    100.00     142.0     0.030    21.43
+".Call"               0.070     50.00       8.7     0.070    50.00
+"kde2BinDensity"      0.070     50.00       8.7     0.000     0.00
+"all"                 0.025     17.86       0.0     0.025    17.86
+"min"                 0.015     10.71      10.2     0.015    10.71
+Algorithm 3
+                         total.time total.pct mem.total self.time self.pct
+"kde2"                        0.610    100.00     551.2     0.030     4.92
+".Call"                       0.255     41.80      63.4     0.255    41.80
+"kde2BinDensity"              0.245     40.16      26.9     0.000     0.00
+"smooth.class"                0.210     34.43     301.2     0.020     3.28
+"loadNamespace"               0.180     29.51     186.7     0.000     0.00
+"asNamespace"                 0.140     22.95     121.7     0.000     0.00
+"namespaceImportFrom"         0.140     22.95     121.7     0.000     0.00
+"methods::cacheMetaData"      0.100     16.39     137.1     0.000     0.00
+"bandwidth.class"             0.080     13.11      79.9     0.000     0.00
+"which"                       0.065     10.66       5.8     0.065    10.66

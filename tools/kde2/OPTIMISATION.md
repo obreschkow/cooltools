@@ -173,3 +173,11 @@ checks passed. 10M local fell from 259 to 218 ms (234 repeat), saving
 The untouched manual vector path exceeded the original RSS by 20.7% once,
 but repeated at 559 MiB (+11.8%) with the same 293.4 MiB heap in both
 runs and cycle 7. Retained both raw sweeps, including the outlier.
+
+### 9. Regional streaming and first occurrences (accepted)
+
+Base gridding and class ordering consumed roughly half the previous regional
+samples. Track only the first visit to each grid cell. All 175 checks passed.
+Regional 10M 310 to 232 ms with another 78 MiB heap and 76 MiB RSS saved.
+The paired regional timing also improved in both process orders. Local's
+apparent slowdown reversed in the reverse-order runs (221 to 205 ms).

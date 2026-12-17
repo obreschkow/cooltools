@@ -495,7 +495,7 @@ NumericMatrix kde2MassGrid(IntegerVector cells, NumericVector w, int nr, int nc)
 // [[Rcpp::export]]
 SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
                    NumericVector yrange, int nr, int nc, bool requireAll,
-                   bool local, bool effective, double scale) {
+                   bool local, bool regional, bool effective, double scale) {
   const int n=x.nrow();
   if (x.ncol()<2 || (w.size() && w.size()!=n) || xrange.size()!=2 ||
       yrange.size()!=2 || nr<1 || nc<1) stop("Invalid density grid inputs");
@@ -506,6 +506,10 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   NumericMatrix count, m, q;
   if (local && weight) count=NumericMatrix(nr,nc);
   if (effective) { m=NumericMatrix(nr,nc); q=NumericMatrix(nr,nc); }
+  // Store first occurrences, including zero-mass cells, in particle order.
+  std::vector<unsigned char> seen(regional ? mass.size() : 0);
+  std::vector<int> first;
+  if (regional) first.reserve(mass.size());
   int kept=0;
   for (int i=0; i<n; ++i) {
     if ((i & 1048575)==0) checkUserInterrupt();
@@ -520,6 +524,10 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
     const int ix=std::max(0,std::min(nr-1,int(std::floor(u))));
     const int iy=std::max(0,std::min(nc-1,int(std::floor(v))));
     const double value=weight ? weight[i] : 1.;
+    if (regional) {
+      const int cell=ix+nr*iy;
+      if (!seen[cell]) { seen[cell]=1; first.push_back(cell); }
+    }
     mass(ix,iy)+=value;
     if (local && weight) count(ix,iy)+=1.;
     if (effective) {
@@ -528,6 +536,6 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
     }
     ++kept;
   }
-  return List::create(_["mass"]=mass,_["n"]=kept,_["count"]=weight ? count : mass,
+  return List::create(_["mass"]=mass,_["n"]=kept,_["first"]=first,_["count"]=weight ? count : mass,
                       _["m"]=m,_["q"]=q);
 }
