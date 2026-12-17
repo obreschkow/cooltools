@@ -53,8 +53,8 @@ kde2Cells <- function(x, xmin, ymin, dx, dy, nr, nc) {
     .Call('_cooltools_kde2Cells', PACKAGE = 'cooltools', x, xmin, ymin, dx, dy, nr, nc)
 }
 
-kde2BaseGrid <- function(cells, w, nr, nc, effective, scale) {
-    .Call('_cooltools_kde2BaseGrid', PACKAGE = 'cooltools', cells, w, nr, nc, effective, scale)
+kde2BaseGrid <- function(cells, w, nr, nc, effective, scale, edge = FALSE) {
+    .Call('_cooltools_kde2BaseGrid', PACKAGE = 'cooltools', cells, w, nr, nc, effective, scale, edge)
 }
 
 kde2ClassGrids <- function(cells, group, w, nr, nc, ng) {
@@ -111,6 +111,10 @@ kde2Support <- function(map) {
 
 kde2ClassGroups <- function(levels, lower, upper) {
     .Call('_cooltools_kde2ClassGroups', PACKAGE = 'cooltools', levels, lower, upper)
+}
+
+kde2EdgeCells <- function(x, xmin, ymin, width, height, nr, nc) {
+    .Call('_cooltools_kde2EdgeCells', PACKAGE = 'cooltools', x, xmin, ymin, width, height, nr, nc)
 }
 
 # Register entry points for exported C++ functions

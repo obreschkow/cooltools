@@ -272,12 +272,20 @@ SEXP kde2Cells(NumericMatrix x, double xmin, double ymin, double dx, double dy, 
 
 // Accumulate counts, weights and optionally scaled first/second moments.
 // [[Rcpp::export]]
-List kde2BaseGrid(IntegerVector cells, NumericVector w, int nr, int nc, bool effective, double scale) {
+List kde2BaseGrid(IntegerVector cells, NumericVector w, int nr, int nc, bool effective, double scale, bool edge=false) {
   NumericMatrix count(nr,nc), mass(nr,nc), m(nr,nc), q(nr,nc);
   for(R_xlen_t i=0;i<cells.size();++i) {
     int j=cells[i]; double a=w.size()?w[i]:1.;
     count[j]+=1.; mass[j]+=a;
-    if(effective) { double z=a/scale; m[j]+=z; q[j]+=z*z; }
+    if(effective) {
+      const double z=a/scale;
+      m[j]+=z;
+      if (edge) {
+        // griddata receives a separately rounded squared-weight vector.
+        const volatile double square=z*z;
+        q[j]+=square;
+      } else q[j]+=z*z;
+    }
   }
   return List::create(_["count"]=count,_["mass"]=mass,_["m"]=m,_["q"]=q);
 }
@@ -658,4 +666,22 @@ SEXP kde2ClassGroups(NumericVector levels, double lower, double upper) {
     group[i]=label;
   }
   return List::create(_["classes"]=classes,_["group"]=group);
+}
+
+// Already cropped rows, with griddata's right-closed indexing. Reuse the
+// indices for counts, mass, and both effective-weight grids.
+// [[Rcpp::export]]
+IntegerVector kde2EdgeCells(NumericMatrix x, double xmin, double ymin,
+                            double width, double height, int nr, int nc) {
+  if (x.ncol()<2 || nr<1 || nc<1 || !(width>0 && height>0))
+    stop("Invalid edge grid inputs");
+  IntegerVector cell=no_init(x.nrow());
+  for (int i=0; i<x.nrow(); ++i) {
+    const double u=std::ceil((x(i,0)-xmin)/width*nr);
+    const double v=std::ceil((x(i,1)-ymin)/height*nc);
+    const int ix=std::max(1.,std::min(double(nr),u))-1;
+    const int iy=std::max(1.,std::min(double(nc),v))-1;
+    cell[i]=ix+nr*iy;
+  }
+  return cell;
 }

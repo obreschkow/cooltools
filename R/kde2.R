@@ -830,6 +830,11 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         area = prod(delta)
         if (!fused) cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
         ww = if (is.null(w)) numeric(0) else as.numeric(w)
+        edge.cells = fused && !transport && is.null(cells) && algorithm=="local" &&
+                     is.finite(area) && area>0 &&
+                     (is.null(w) || (is.double(w) && getOption("datatable.optimize",Inf)>=2))
+        if (edge.cells)
+          cells = kde2EdgeCells(x,xlim.frame[1],ylim.frame[1],diff(xlim.frame),diff(ylim.frame),nr,nc)
       }
       if (transport) {
         # Crop aligned inputs for individual-bandwidth algorithms or the
@@ -897,7 +902,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
             grids.base = binned
           } else {
             unequal = !is.null(w) && any(w!=w[1])
-            grids.base = kde2BaseGrid(cells,ww,nr,nc,unequal,if (unequal) max(w) else 1)
+            grids.base = kde2BaseGrid(cells,ww,nr,nc,unequal,if (unequal) max(w) else 1,edge.cells)
           }
           count = grids.base$count
           map = grids.base$mass/area

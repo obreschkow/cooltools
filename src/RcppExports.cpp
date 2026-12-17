@@ -321,8 +321,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // kde2BaseGrid
-List kde2BaseGrid(IntegerVector cells, NumericVector w, int nr, int nc, bool effective, double scale);
-RcppExport SEXP _cooltools_kde2BaseGrid(SEXP cellsSEXP, SEXP wSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP effectiveSEXP, SEXP scaleSEXP) {
+List kde2BaseGrid(IntegerVector cells, NumericVector w, int nr, int nc, bool effective, double scale, bool edge);
+RcppExport SEXP _cooltools_kde2BaseGrid(SEXP cellsSEXP, SEXP wSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP effectiveSEXP, SEXP scaleSEXP, SEXP edgeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -332,7 +332,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
     Rcpp::traits::input_parameter< bool >::type effective(effectiveSEXP);
     Rcpp::traits::input_parameter< double >::type scale(scaleSEXP);
-    rcpp_result_gen = Rcpp::wrap(kde2BaseGrid(cells, w, nr, nc, effective, scale));
+    Rcpp::traits::input_parameter< bool >::type edge(edgeSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2BaseGrid(cells, w, nr, nc, effective, scale, edge));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -554,6 +555,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2EdgeCells
+IntegerVector kde2EdgeCells(NumericMatrix x, double xmin, double ymin, double width, double height, int nr, int nc);
+RcppExport SEXP _cooltools_kde2EdgeCells(SEXP xSEXP, SEXP xminSEXP, SEXP yminSEXP, SEXP widthSEXP, SEXP heightSEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< double >::type xmin(xminSEXP);
+    Rcpp::traits::input_parameter< double >::type ymin(yminSEXP);
+    Rcpp::traits::input_parameter< double >::type width(widthSEXP);
+    Rcpp::traits::input_parameter< double >::type height(heightSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2EdgeCells(x, xmin, ymin, width, height, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -591,7 +609,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2MomentGrid", (DL_FUNC) &_cooltools_kde2MomentGrid, 8},
     {"_cooltools_kde2MomentGridMasked", (DL_FUNC) &_cooltools_kde2MomentGridMasked, 9},
     {"_cooltools_kde2Cells", (DL_FUNC) &_cooltools_kde2Cells, 7},
-    {"_cooltools_kde2BaseGrid", (DL_FUNC) &_cooltools_kde2BaseGrid, 6},
+    {"_cooltools_kde2BaseGrid", (DL_FUNC) &_cooltools_kde2BaseGrid, 7},
     {"_cooltools_kde2ClassGrids", (DL_FUNC) &_cooltools_kde2ClassGrids, 6},
     {"_cooltools_kde2stampSeparable", (DL_FUNC) &_cooltools_kde2stampSeparable, 4},
     {"_cooltools_kde2AdaptiveClassOrder", (DL_FUNC) &_cooltools_kde2AdaptiveClassOrder, 2},
@@ -606,6 +624,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2BandwidthClasses", (DL_FUNC) &_cooltools_kde2BandwidthClasses, 6},
     {"_cooltools_kde2Support", (DL_FUNC) &_cooltools_kde2Support, 1},
     {"_cooltools_kde2ClassGroups", (DL_FUNC) &_cooltools_kde2ClassGroups, 3},
+    {"_cooltools_kde2EdgeCells", (DL_FUNC) &_cooltools_kde2EdgeCells, 7},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

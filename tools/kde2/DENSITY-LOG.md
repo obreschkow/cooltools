@@ -26,3 +26,11 @@ Retain generic reductions where the original grouping behaviour differs.
 10M histogram dropped from 785 to 74 ms at 1024 and 1098 to 155 ms
 at 2048. Both digests matched. The unchanged manual vector row 30
 showed the known RSS outlier (614 vs 500 MiB) and repeated at 509 MiB.
+
+## 18. Reuse right-closed indices for local smoothing (accepted)
+
+Apply the measured edge bottleneck to the four local grids, preserving
+separate rounding of squared weights. All 240 checks passed. 1024 and 2048
+medians fell from 2828/3942 to 325/858 ms with identical digests and lower
+peaks. On unaffected 512 inputs paired timings varied in both directions
+(172 to 189, reversed 184 to 171). No new peak breach.
