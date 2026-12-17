@@ -647,6 +647,13 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       seen = logical(nr*nc)
       same.cells = all.cells
       density.grid = function(xx, ww=NULL, type='density') {
+        # For ordinary double weights, accumulate in input order without
+        # sorting. Retain griddata for counts and other weight types.
+        if (is.double(ww) && !is.object(ww) && type=="density" &&
+            is.finite(area) && area>0 && getOption("datatable.optimize",Inf)>=2) {
+          return(kde2EdgeMass(xx,ww,xlim.frame[1],ylim.frame[1],
+                              diff(xlim.frame),diff(ylim.frame),nr,nc)/area)
+        }
         griddata(xx,w=ww,n=c(nr,nc),min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type=type)$field
       }
 

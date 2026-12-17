@@ -5,8 +5,16 @@ Improve elapsed time without increasing peak R heap use or process RSS in
 any workload. Preserve the public signature, defaults, validation, returned
 structure, attributes, NA/NaN behaviour and numerical results exactly.
 Preserve weighting, normalization, boundary conventions, transport and mask
-semantics. Avoid approximate methods, relaxed floating point flags, extra
-dependencies and speedups obtained by increasing thread counts.
+semantics. Avoid approximate methods, relaxed floating point flags and
+speedups obtained by increasing thread counts.
+
+Consider established R and C++ libraries. Add dependencies only for substantial,
+reproducible performance or maintenance benefits. Prefer portable, maintained
+open-source options compatible with CRAN and GPL-3. Assess startup, memory and
+build costs. Obtain approval before any system-wide dependency installation.
+Log every experiment including rejections. Profile first, check exact regressions,
+compare all 48 cases against both original and last accepted builds, and
+repeat ambiguous measurements before committing an improvement.
 
 ## Procedure
 

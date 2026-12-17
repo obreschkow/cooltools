@@ -455,3 +455,21 @@ List kde2MomentGridRaw(NumericMatrix x, NumericVector w, NumericVector v,
   }
   return List::create(_["full"]=full,_["selected"]=partial,_["any"]=any);
 }
+
+// Already cropped transport chunks. Match griddata's right-closed cells,
+// including its divide-then-multiply rounding at internal boundaries.
+// [[Rcpp::export]]
+NumericMatrix kde2EdgeMass(NumericMatrix x, NumericVector w, double xmin,
+                           double ymin, double width, double height, int nr, int nc) {
+  if (x.ncol()<2 || w.size()!=x.nrow() || nr<1 || nc<1 ||
+      !(width>0 && height>0)) stop("Invalid edge grid inputs");
+  NumericMatrix mass(nr,nc);
+  for (int i=0; i<x.nrow(); ++i) {
+    const double u=std::ceil((x(i,0)-xmin)/width*nr);
+    const double v=std::ceil((x(i,1)-ymin)/height*nc);
+    const int ix=std::max(1.,std::min(double(nr),u))-1;
+    const int iy=std::max(1.,std::min(double(nc),v))-1;
+    mass(ix,iy)+=w[i];
+  }
+  return mass;
+}

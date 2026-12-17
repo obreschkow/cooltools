@@ -1,0 +1,12 @@
+a <- commandArgs(TRUE)
+root <- "tools/kde2/"
+ref <- read.csv(paste0(root,"baseline.csv"))
+read <- function(f) read.csv(paste0(root,"results/",f,".csv"))
+x <- read(a[1])
+ctrl <- read("control")
+stopifnot(nrow(x)==48,identical(x[1:7],ctrl[1:7]))
+delta <- function(b) data.frame(speedup=round(b$median_ms/x$median_ms,3),R_saved=round(b$R_peak_MiB-x$R_peak_MiB,1),RSS_saved=round(b$RSS_MiB-x$RSS_MiB,1))
+report <- data.frame(x[1:2],ms=round(x$median_ms,3),historical=delta(ref),control=delta(ctrl))
+if(length(a)>1) report <- data.frame(report,previous=delta(read(a[2])))
+write.csv(report,paste0(root,"results/comparison",a[1],".csv"),row.names=FALSE)
+print(tail(report,12))
