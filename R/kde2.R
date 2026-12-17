@@ -791,9 +791,11 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     } else {
 
 
-      # These density paths need only cell indices, not a copy of x.
-      if (!(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
-      if (!is.null(w)) w = w[s]
+      # Fused selection preserves row order. Avoid full-length copies on
+      # density grids when all rows survive, including regional smoothing.
+      intact = fused && !transport && npoints==npoints.all
+      if (!intact && !(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
+      if (!is.null(w) && !intact) w = w[s]
       if (!is.null(sigma)) sigma = sigma[s]
 
       # Shared source indices for density gridding. Preserve the original

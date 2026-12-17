@@ -1,8 +1,12 @@
 # Optimising kde2()
 
 Work on `kde2-optimisation`. Keep main and the installed package untouched.
-Improve elapsed time without increasing peak R heap use or process RSS in
-any workload. Preserve the public signature, defaults, validation, returned
+Improve elapsed time and aim for low peak R heap use and process RSS in
+every workload. Treat differences below 1% as negligible. Evaluate trade-offs
+across workloads and particle counts, prioritising large samples. Require
+reproducible speedups above 20% to justify material memory increases.
+Enforce a cumulative 20% cap on each peak relative to the original baseline,
+never a fresh allowance per cycle. Preserve the public signature, defaults, validation, returned
 structure, attributes, NA/NaN behaviour and numerical results exactly.
 Preserve weighting, normalization, boundary conventions, transport and mask
 semantics. Avoid approximate methods, relaxed floating point flags and
@@ -36,8 +40,8 @@ Use `density10m scalar10m vector10m` alone to run just this mandatory set.
 Profile one bottleneck, make one change, rerun tests and focused benchmarks,
 then run the full matrix before accepting a change. Speedup above 1 means
 faster. Review every positive memory delta and slowdown. Repeat noisy cases
-against the original checkout on the same idle machine and reject confirmed
-regressions. Keep raw measurements and report tradeoffs. A partial comparison
+against the original checkout on the same idle machine and reject confirmed performance
+regressions and memory increases outside the rule above. Keep raw measurements and report tradeoffs. A partial comparison
 or a passing test alone cannot establish an improvement.
 
 ## Reference

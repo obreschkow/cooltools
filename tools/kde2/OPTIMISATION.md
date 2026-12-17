@@ -55,3 +55,39 @@ also present on the control. No confirmed increase attributable to this change.
 See results/1.csv, control.csv, repeat1.csv and comparison1.csv. Speedup
 is reference time divided by candidate time. Savings are reference minus
 candidate MiB, so negative numbers indicate observed increases.
+
+## Cycle 2 — skip redundant transport slicing (rejected)
+
+Profile1 showed read.chunk at 62.8% of histogram scalar samples on 512.
+Trial used x directly for whole two-column chunks and skipped k[z$s] and
+xx[z$s,] whenever every row survived. All 100 checks passed. It sped up
+vector10m histogram from 588 to 496 ms but increased peak R heap by 2.6 MiB.
+At 100k vector Gaussian the R high-water estimate rose from 288.1 to 312.8
+MiB on both attempts. Less copying does not guarantee lower GC high-water
+marks. Reverted. See results/2.csv, comparison2.csv and repeat2.csv.
+
+## Cycle 3 — full selection in density calls
+
+After reverting, sampled three calls each for histogram and regional with the
+density10m seed (results/density1.txt). R-level kde2 self time was 45% and
+32% respectively. Regional allocated a full copy of both coordinate columns
+and all density paths copied selected weights, even for an identity selection.
+Trial retains the original data when fused selection keeps every row.
+
+Rejected after all 100 checks passed. The 10M regional R heap fell by 226 MiB
+against cycle 1 but histogram at 1,000,001 rows went from 224.8 to 225.9 MiB
+twice. Dense knn also increased 0.2 MiB. See results/3.csv, comparison3.csv
+and repeat3.csv. Avoid blanket identity-subset changes across all algorithms.
+
+### Reassessment under revised memory policy
+
+Cycle 2 still rejected. The repeated 8.6% Gaussian vector heap increase
+did not come with a sufficient speedup. Cycle 3 restored and accepted.
+The two small heap differences are below 1%. On density10m peak R heap
+fell by 76–226 MiB vs cycle 1. Independent regional medians were slower
+than historical, but lower than cycle 1. Paired same-input runs on 10M
+confirmed bitwise equality for all four algorithms. The compiled trial was
+faster for all four (compiled3.txt). The exploratory JIT run (paired3.txt)
+included compilation and briefly overlapped the compiled test, so treat the
+paired diagnostics as supplementary. The separate full and repeat sweeps
+were serial. Retain the cumulative baseline cap for all future cycles.
