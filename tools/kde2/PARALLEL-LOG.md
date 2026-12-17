@@ -33,3 +33,11 @@ mixed (77 ms, paired 79 to 69), eight threads 79 to 55 on repeat.
 customPN-kind.csv uses parallel-grid.R, previous then candidate for
 each algorithm and thread count. Kind 1 is concentrated, 2 unweighted,
 3 equal and 4 an exact boundary.
+
+## 33. Gaussian routing (accepted)
+
+The Gaussian profile showed binning and convolution. Split out the
+global scaled sums in row order within each block. 10M paired medians
+62/61 to 46/41 ms at 4/8 threads. Manual transport row 30 RSS
+612 MiB repeated at 586 vs 609 on 32, R heap unchanged at 293.5.
+Noise files here compare the previous build then candidate.

@@ -643,7 +643,8 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   int kept=0;
   const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
   const bool routeAdaptive=effective && n/16>=mass.size();
-  if (weight && (!requireAll || routeAdaptive) && nthreads>=4 && n>=1000000) {
+  const bool routeGaussian=requireAll && !local && !regional && n/16>=mass.size();
+  if (weight && (!requireAll || routeAdaptive || routeGaussian) && nthreads>=4 && n>=1000000) {
     const int parts=std::min(8,nthreads);
     RoutedMass bins(frame,weight,mass.begin(),parts);
     if (routeAdaptive) {
@@ -653,6 +654,7 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
       bins.q=q.begin();
       bins.scale=scale;
     }
+    WeightSums sums;
     while (bins.start<n) {
       checkUserInterrupt();
       bins.length=std::min(n-bins.start,int(bins.cells.size()));
@@ -663,6 +665,10 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
         kept+=amount;
       }
       if (requireAll && kept!=bins.start+bins.length) return R_NilValue;
+      // Keep the Gaussian effective weight sums in strict input order.
+      if (routeGaussian)
+        for (int i=bins.start; i<bins.start+bins.length; ++i)
+          sums.add(weight[i]/scale);
       bins.deposit=true;
       RcppParallel::parallelFor(0,parts,bins,1,parts);
       // The depositors marked repeated cells. Recover first appearances
@@ -672,6 +678,8 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
           if (bins.cells[j]>=0) first.push_back(bins.cells[j]);
       bins.start+=bins.length;
     }
+    if (routeGaussian)
+      return List::create(_["mass"]=mass,_["n"]=n,_["sums"]=sums.result());
     if (routeAdaptive)
       return List::create(_["mass"]=mass,_["n"]=n,_["first"]=first,
                           _["count"]=count,_["m"]=m,_["q"]=q);
