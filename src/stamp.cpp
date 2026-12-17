@@ -554,6 +554,18 @@ struct WeightSums {
   }
 };
 
+// Concentrated inputs can leave most depositors idle. Sample the same
+// destination bands as the router before allocating its work buffers.
+static bool balancedBands(const DensityFrame& frame, int n, int parts) {
+  int size[8]={};
+  const double factor=double(parts)/(frame.nr*frame.nc);
+  for (int i=0; i<1024; ++i) {
+    const int cell=frame.cell(i*(n/1024));
+    if (cell<0 || ++size[int(cell*factor)]>2048/parts) return false;
+  }
+  return true;
+}
+
 // Stable routing of one block to disjoint contiguous regions of the grid.
 // Each producer processes one consecutive subrange of the input. Consumers
 // read those subranges in order, so additions never change order in a cell.
@@ -642,9 +654,11 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   if (regional) first.reserve(mass.size());
   int kept=0;
   const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
-  const bool routeAdaptive=effective && n/16>=mass.size();
+  const bool routeAdaptive=effective && n/16>=mass.size() &&
+    (!local || nthreads>=6 || n>=16000000);
   const bool routeGaussian=requireAll && !local && !regional && n/16>=mass.size();
-  if (weight && (!requireAll || routeAdaptive || routeGaussian) && nthreads>=4 && n>=1000000) {
+  if (weight && (!requireAll || routeAdaptive || routeGaussian) && nthreads>=4 && n>=1000000 &&
+      (!routeAdaptive || balancedBands(frame,n,std::min(8,nthreads)))) {
     const int parts=std::min(8,nthreads);
     RoutedMass bins(frame,weight,mass.begin(),parts);
     if (routeAdaptive) {

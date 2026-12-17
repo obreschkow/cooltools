@@ -41,3 +41,21 @@ global scaled sums in row order within each block. 10M paired medians
 62/61 to 46/41 ms at 4/8 threads. Manual transport row 30 RSS
 612 MiB repeated at 586 vs 609 on 32, R heap unchanged at 293.5.
 Noise files here compare the previous build then candidate.
+
+## 34. Threaded weight extrema (rejected)
+
+Profiling identified the remaining validation pass. Eight threads helped
+Gaussian 41 to 36 ms, but the unchanged serial path repeatedly slowed
+on this build (serialP34.csv in 33/34/34/33 order). Reverted the trial.
+Concentrated controls customP33-1 compare 30b and 33. With one hot band
+local rose from 56 to 82 ms at eight threads, regional 56 to 85 at four.
+
+## 35. Band balance (accepted as 35b)
+
+Sample 1024 positions before allocating adaptive routing buffers.
+35 reduced concentrated regional 79/76 to 52/53 but Gaussian 42
+to 47 regressed at eight threads. Restrict the guard to adaptive calls.
+Use serial local deposition below 16M with fewer than six threads after
+noisy 4-thread runs reaching 100 ms vs 68 at entry. 35b concentrated
+local 78/73 to 50/49 and regional 79/55 to 53/52. The sample is
+a heuristic and cannot guarantee balanced work in every block.
