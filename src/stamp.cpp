@@ -624,3 +624,15 @@ NumericVector kde2BandwidthClasses(NumericVector bw, double sub, double lower,
   }
   return out;
 }
+
+// Count support without allocating a logical grid. Preserve sum(x!=0)
+// semantics for missing values during automatic backend selection.
+// [[Rcpp::export]]
+double kde2Support(NumericVector map) {
+  R_xlen_t occupied=0;
+  for (double z : map) {
+    if (std::isnan(z)) return NA_REAL;
+    occupied+=z!=0;
+  }
+  return double(occupied);
+}

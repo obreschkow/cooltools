@@ -105,6 +105,10 @@ kde2BandwidthClasses <- function(bw, sub, lower, upper, allowZero, allZero) {
     .Call('_cooltools_kde2BandwidthClasses', PACKAGE = 'cooltools', bw, sub, lower, upper, allowZero, allZero)
 }
 
+kde2Support <- function(map) {
+    .Call('_cooltools_kde2Support', PACKAGE = 'cooltools', map)
+}
+
 # Register entry points for exported C++ functions
 methods::setLoadAction(function(ns) {
     .Call('_cooltools_RcppExport_registerCCallable', PACKAGE = 'cooltools')

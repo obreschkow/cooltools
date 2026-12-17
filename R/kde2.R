@@ -470,13 +470,13 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       # Estimate the work without constructing a dense Gaussian kernel first.
       # The coefficient is heuristic and should be calibrated by benchmarking.
       G = as.double(nrow(map)+2*hh)*(ncol(map)+2*hh)
-      backend = if (as.double(sum(reference!=0))*(2*hh+1)^2<8*G*log2(G)) 'direct' else 'fft'
+      N = if (transport) sum(reference!=0) else kde2Support(reference)
+      backend = if (N*(2*hh+1)^2<8*G*log2(G)) 'direct' else 'fft'
     }
     # For local and regional, consider two one-dimensional passes. Keep explicit
     # FFT and direct methods unchanged, and retain sparse stamping for small classes.
     if (algorithm %in% c('local','regional') && method=='auto') {
       L = 2*hh+1
-      N = sum(reference!=0)
       G0 = as.double(length(map))
       if (L>=5 && N*L^2>2*(N+G0)*L && (N+G0)*L<8*G*log2(G)) backend = 'separable'
     }

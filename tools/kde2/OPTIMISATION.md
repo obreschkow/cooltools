@@ -213,3 +213,33 @@ rounding tests including half-step neighbours passed, as did the previous
 184 checks. Paired 1M regional 43.7 to 38.3 ms and manual 87.1 to 77.6 ms.
 KNN near neutral. Local varied (195 to 223 ms in the main 10M sweep,
 219 to 205 ms in the reverse run). Cumulative peaks below the cap.
+
+### 13. Automatic convolution selection (accepted)
+
+In adaptive12.txt smooth.class represented 36% of regional time, including
+repeated reference scans. Count nonzero density cells once without a
+logical grid. Keep the backend heuristic, EBImage kernels, FFT and stamping
+unchanged. All 190 checks passed. 1M local and regional paired times fell
+from 51/38 to 45/34 ms. All primary peaks within the cumulative limit.
+
+## Pause requested during cycle 14
+
+Resume on kde2-optimisation. HEAD 571e85b includes cycles 6–12. Cycle 13
+passed and remains in the working tree because automatic approval review
+hit its usage limit on the commit. Commit the cycle 13 changes separately
+before applying cycle 14. Do not move or delete files in Dropbox during
+experiments. Use temporary copies and stage specific files.
+
+Cycle 14 is experimental, preserved in resume/cycle14.patch. Apply it only
+to a copy of the package for testing. Leaf order self-queries reuse the
+existing Nabo buckets. The private header's new override triggered clang
+inconsistent-missing-override warnings on two adjacent knn declarations.
+Use consistent virtual declarations before final validation. Check
+resume/cycle14.log and results/14.csv for progress. Treat partial files as
+incomplete. Rebuild and rerun all 48 cases to fresh paths if interrupted,
+plus density-check.R, edges.R, weight-check.R, rounding.R and the standard
+test. Compare with cycle 13 and original. No acceptance decision yet.
+Cycle 15 remains open (manual bandwidth grouping). Then rerun scaling.R
+for 0:3, verify-large.R and final reporting. Baseline and fixtures unchanged.
+
+The primary cycle 14 sweep completed all 48 rows before the pause. Check supplementary pair14 files for completeness.
