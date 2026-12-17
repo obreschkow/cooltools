@@ -541,6 +541,19 @@ struct DensityCounts : RcppParallel::Worker {
   }
 };
 
+// Preserve particle order and round each square to double before summing.
+struct WeightSums {
+  long double total=0, squares=0;
+  void add(double z) {
+    const volatile double square=z*z;
+    total+=z;
+    squares+=square;
+  }
+  NumericVector result() const {
+    return NumericVector::create(double(total),double(squares));
+  }
+};
+
 // Bin density without storing a row and cell per particle.
 // On ambiguous edges defer to the existing griddata convention.
 // [[Rcpp::export]]
@@ -563,6 +576,18 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   if (regional) first.reserve(mass.size());
   int kept=0;
   const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
+  if (weight && requireAll && !local && !regional) {
+    // Weighted Gaussian density also needs the global effective count.
+    WeightSums sums;
+    for (int i=0; i<n; ++i) {
+      if ((i & 1048575)==0) checkUserInterrupt();
+      const int cell=frame.cell(i);
+      if (cell<0) return R_NilValue;
+      mass[cell]+=weight[i];
+      sums.add(weight[i]/scale);
+    }
+    return List::create(_["mass"]=mass,_["n"]=n,_["sums"]=sums.result());
+  }
   // Nearby moment values share a cache line on dense weighted inputs.
   // Bound the temporary storage, and unpack only after deposition.
   if (effective && weight && n/16>=mass.size() && mass.size()<=524288) {
@@ -631,15 +656,12 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
 // Round the square to double before accumulation, as in the R vector.
 // [[Rcpp::export]]
 NumericVector kde2WeightSums(NumericVector w, double scale) {
-  long double total=0, squares=0;
+  WeightSums sums;
   for (R_xlen_t i=0; i<w.size(); ++i) {
     if ((i & 1048575)==0) checkUserInterrupt();
-    const double v=w[i]/scale;
-    const volatile double square=v*v;
-    total+=v;
-    squares+=square;
+    sums.add(w[i]/scale);
   }
-  return NumericVector::create(double(total),double(squares));
+  return sums.result();
 }
 
 // The R expression starts with pmax(0.1, bw) and returns a flat vector.

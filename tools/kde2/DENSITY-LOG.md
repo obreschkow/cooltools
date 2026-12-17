@@ -68,3 +68,10 @@ Avoid the separate validation and scale scans on dense inputs. Fall back
 to R validation for negative or missing values. Paired 10M Gaussian
 82 to 77 ms, local 82 to 73, regional 81 to 74. Histogram unchanged.
 240 checks passed. Row 30 RSS repeated at 592 vs 590 MiB control.
+
+## 23. Gaussian weight sums during deposition (accepted)
+
+Incorporate ordered scaled sums into weighted Gaussian gridding and
+reuse the same rounding helper on fallback. 10M 77 to 61 ms (paired
+76 to 62), no change in peaks. 240 checks passed. Manual vector row
+repeated at 503 MiB RSS. threads23.csv is the pre-parallel control.

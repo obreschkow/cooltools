@@ -556,7 +556,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         (is.null(w) || is.double(w)) && npoints.all >= as.double(nr)*nc) {
       local.grid = algorithm=="local"
       regional.grid = algorithm=="regional"
-      scale = if ((local.grid || regional.grid) && !is.null(w)) bounds[2] else 1
+      scale = if (!is.null(w)) bounds[2] else 1
       unequal = local.grid && !is.null(w) && bounds[1]!=scale
       effective = unequal || (regional.grid && !is.null(w))
       if (!regional.grid || (all(delta==dpixel) && is.finite(scale))) {
@@ -876,7 +876,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           if (!is.null(w)) {
             scale = if ((!is.null(binned) || intact) && is.double(w)) bounds[2] else max(w)
             if (!transport && is.double(w) && is.finite(scale) && scale>0) {
-              sums = kde2WeightSums(w,scale)
+              sums = if (is.null(binned)) kde2WeightSums(w,scale) else binned$sums
               N.eff = sums[1]^2/sums[2]
             } else if (scale>0) {
               ws = w/scale
