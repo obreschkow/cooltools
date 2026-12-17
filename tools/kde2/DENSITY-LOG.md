@@ -101,3 +101,12 @@ particles and four requested threads. 10M four-thread 54 to 36 ms and
 eight-thread 54 to 33 ms, repeated at 36/33. Single-thread unchanged.
 All 240 checks passed, plus 16 matched runs (routing.R) covering partial
 blocks, crop, concentrated particles and an edge in the last block.
+
+## 27. Local effective count (accepted)
+
+Profiling showed pmax at 24% of local self time. Compute the same
+two divisions and squared ratio in one compiled pass. All 240 checks
+and 48 workloads passed. Large local improved 45 to 42 ms, with a
+separate 1M repeat of 51 to 41 ms (local27.csv in 27,26 order).
+10M 512 timing flat, R peak down 20.6 MiB. Same output hashes at
+1024 and 2048, saving 118 and 116 MiB of R heap respectively.

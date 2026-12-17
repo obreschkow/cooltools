@@ -906,7 +906,10 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           }
           count = grids.base$count
           map = grids.base$mass/area
-          if (unequal) {
+          if (unequal && !transport && is.finite(area) && area>0 &&
+              is.finite(if (!is.null(binned)) scale else max(w))) {
+            count = kde2EffectiveCount(count,grids.base$m,grids.base$q,area,dpixel^2)
+          } else if (unequal) {
             m = grids.base$m/area; q = grids.base$q/area
             occupied = q>0
             count[occupied] = pmax(1,(m[occupied]/sqrt(q[occupied]))^2*dpixel^2)

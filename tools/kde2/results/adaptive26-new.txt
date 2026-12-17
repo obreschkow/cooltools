@@ -1,0 +1,39 @@
+Algorithm 2
+                  self.time self.pct total.time total.pct mem.total
+"kde2"                0.056    43.75      0.128    100.00     248.4
+"pmax"                0.026    20.31      0.026     20.31      21.8
+".Call"               0.022    17.19      0.022     17.19      67.7
+"matrix"              0.018    14.06      0.018     14.06       5.9
+"bandwidth.class"     0.002     1.56      0.004      3.12      13.1
+"unique.default"      0.002     1.56      0.002      1.56       0.0
+"which"               0.002     1.56      0.002      1.56      10.2
+Algorithm 3
+        self.time self.pct total.time total.pct mem.total
+".Call"     0.018    60.00      0.018     60.00     123.5
+"kde2"      0.010    33.33      0.030    100.00     189.0
+"all"       0.002     6.67      0.002      6.67      15.9
+Algorithm 4
+                  self.time self.pct total.time total.pct mem.total
+".Call"               0.766    86.85      0.766     86.85     256.1
+".C"                  0.038     4.31      0.038      4.31     133.4
+"kde2"                0.030     3.40      0.882    100.00     443.2
+"matrix"              0.030     3.40      0.030      3.40      17.8
+"cbind"               0.008     0.91      0.008      0.91       3.0
+"rbind"               0.004     0.45      0.012      1.36      14.8
+".filter"             0.002     0.23      0.066      7.48     100.7
+"all"                 0.002     0.23      0.002      0.23       0.1
+"lazyLoadDBfetch"     0.002     0.23      0.002      0.23      12.0
+Algorithm 5
+                  self.time self.pct total.time total.pct mem.total
+".C"                  0.096    49.48      0.096     49.48     293.9
+".Call"               0.032    16.49      0.032     16.49     240.4
+"matrix"              0.022    11.34      0.022     11.34       9.0
+".filter"             0.018     9.28      0.112     57.73     282.2
+"cbind"               0.008     4.12      0.008      4.12      11.9
+"as.complex"          0.004     2.06      0.004      2.06       0.0
+"as.double"           0.004     2.06      0.004      2.06      23.9
+"rbind"               0.002     1.03      0.010      5.15      26.8
+"bandwidth.class"     0.002     1.03      0.008      4.12      30.6
+"anyNA"               0.002     1.03      0.002      1.03       6.7
+"array"               0.002     1.03      0.002      1.03       8.5
+"do.call"             0.002     1.03      0.002      1.03       0.0

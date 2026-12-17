@@ -815,3 +815,22 @@ SEXP kde2WeightRange(NumericVector w) {
   }
   return NumericVector::create(low,high);
 }
+
+// Evaluate the existing density-to-effective-count formula in one pass.
+// Keep both area divisions: cancelling them changes rounding at class cuts.
+// [[Rcpp::export]]
+NumericMatrix kde2EffectiveCount(NumericMatrix count, NumericMatrix m,
+                                 NumericMatrix q, double area, double pixelArea) {
+  if (m.size()!=count.size() || q.size()!=count.size())
+    stop("Inconsistent local grids");
+  NumericMatrix out(no_init(count.nrow(),count.ncol()));
+  for (R_xlen_t j=0; j<count.size(); ++j) {
+    const double sq=q[j]/area;
+    if (sq>0) {
+      const double ratio=(m[j]/area)/std::sqrt(sq);
+      const double value=(ratio*ratio)*pixelArea;
+      out[j]=value<1 ? 1 : value;
+    } else out[j]=count[j];
+  }
+  return out;
+}

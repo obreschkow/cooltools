@@ -583,6 +583,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2EffectiveCount
+NumericMatrix kde2EffectiveCount(NumericMatrix count, NumericMatrix m, NumericMatrix q, double area, double pixelArea);
+RcppExport SEXP _cooltools_kde2EffectiveCount(SEXP countSEXP, SEXP mSEXP, SEXP qSEXP, SEXP areaSEXP, SEXP pixelAreaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type count(countSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type m(mSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type q(qSEXP);
+    Rcpp::traits::input_parameter< double >::type area(areaSEXP);
+    Rcpp::traits::input_parameter< double >::type pixelArea(pixelAreaSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2EffectiveCount(count, m, q, area, pixelArea));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -637,6 +652,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2ClassGroups", (DL_FUNC) &_cooltools_kde2ClassGroups, 3},
     {"_cooltools_kde2EdgeCells", (DL_FUNC) &_cooltools_kde2EdgeCells, 7},
     {"_cooltools_kde2WeightRange", (DL_FUNC) &_cooltools_kde2WeightRange, 1},
+    {"_cooltools_kde2EffectiveCount", (DL_FUNC) &_cooltools_kde2EffectiveCount, 5},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };
