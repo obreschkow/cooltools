@@ -857,6 +857,10 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
         field = if (!is.null(binned)) {
           binned$mass/area
+        } else if (is.null(cells) && fused && !transport && is.finite(area) && area>0 &&
+                   (is.null(w) || (is.double(w) && getOption("datatable.optimize",Inf)>=2))) {
+          # Already cropped. Match griddata's right-closed bins on both axes.
+          kde2EdgeMass(x,ww,xlim.frame[1],ylim.frame[1],diff(xlim.frame),diff(ylim.frame),nr,nc)/area
         } else if (is.null(cells)) {
           griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
         } else kde2MassGrid(cells,ww,nr,nc)/area

@@ -1,0 +1,20 @@
+Algorithm 0
+               self.time self.pct total.time total.pct
+"forderv"          0.505    42.44      0.505     42.44
+"griddata"         0.240    20.17      1.160     97.48
+"gforce"           0.110     9.24      0.155     13.03
+"pmin"             0.100     8.40      0.100      8.40
+"rbind"            0.100     8.40      0.100      8.40
+"gsum"             0.045     3.78      0.045      3.78
+"pmax"             0.030     2.52      0.130     10.92
+"[.data.table"     0.015     1.26      0.680     57.14
+Algorithm 3
+           self.time self.pct total.time total.pct
+"forderv"      1.285    45.33      1.285     45.33
+"griddata"     0.550    19.40      2.265     79.89
+"pmin"         0.175     6.17      0.175      6.17
+".Call"        0.130     4.59      0.130      4.59
+"gsum"         0.095     3.35      0.095      3.35
+"gforce"       0.090     3.17      0.185      6.53
+"pmax"         0.065     2.29      0.240      8.47
+"is"           0.065     2.29      0.075      2.65
