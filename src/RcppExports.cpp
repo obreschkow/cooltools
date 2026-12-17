@@ -466,6 +466,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2MassGrid
+NumericMatrix kde2MassGrid(IntegerVector cells, NumericVector w, int nr, int nc);
+RcppExport SEXP _cooltools_kde2MassGrid(SEXP cellsSEXP, SEXP wSEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type cells(cellsSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2MassGrid(cells, w, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -512,6 +526,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2MomentCells", (DL_FUNC) &_cooltools_kde2MomentCells, 6},
     {"_cooltools_kde2MomentGridRaw", (DL_FUNC) &_cooltools_kde2MomentGridRaw, 11},
     {"_cooltools_kde2EdgeMass", (DL_FUNC) &_cooltools_kde2EdgeMass, 8},
+    {"_cooltools_kde2MassGrid", (DL_FUNC) &_cooltools_kde2MassGrid, 4},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

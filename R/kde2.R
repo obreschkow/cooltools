@@ -829,7 +829,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
       if (algorithm%in%c('histogram','gaussian')) {
 
-        field = if (is.null(cells)) griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field else kde2BaseGrid(cells,ww,nr,nc,FALSE,1)$mass/area
+        field = if (is.null(cells)) griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field else kde2MassGrid(cells,ww,nr,nc)/area
         # Global effective surface density, measured over the same window as the cropped sample.
         bandwidth = 0
         if (algorithm=='gaussian' && smoothing>0) {

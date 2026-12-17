@@ -91,3 +91,19 @@ faster for all four (compiled3.txt). The exploratory JIT run (paired3.txt)
 included compilation and briefly overlapped the compiled test, so treat the
 paired diagnostics as supplementary. The separate full and repeat sweeps
 were serial. Retain the cumulative baseline cap for all future cycles.
+
+## Cycle 4 — mass-only density grid (accepted)
+
+Cycle 3 profile showed kde2BaseGrid accounting for 24% of 10M histogram
+samples. Replaced its use for histogram and Gaussian density with a single
+mass matrix, retaining input order. All 100 checks passed. Results in 4.csv,
+comparison4.csv and repeat4.csv. Histogram density10m fell from 113 to
+104 ms (repeat 98), Gaussian from 164 to 156 ms (repeat 141). All 48
+primary peaks were within the original cap. No extra dependencies.
+The 100M stress test uses uniform half-step coordinates, so it excludes the
+near-edge fallback. Each file scale<cycle>-<algorithm>.csv contains three
+timings and a serialized output digest after one warm-up. Identical output
+digests across baseline, cycle 3 and cycle 4. Histogram fell from 1.329 to
+1.108 s and RSS from 6073 to 5310 MiB. The cycle 4 regional stress test
+overlapped a short profile at the end. Cycle 3 regional used the identical
+code path and ran in 2.234 s vs 4.120 s originally.

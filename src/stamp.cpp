@@ -473,3 +473,19 @@ NumericMatrix kde2EdgeMass(NumericMatrix x, NumericVector w, double xmin,
   }
   return mass;
 }
+
+// Histogram and fixed Gaussian density need only the mass component of
+// kde2BaseGrid. Keep the same accumulation order without auxiliary grids.
+// [[Rcpp::export]]
+NumericMatrix kde2MassGrid(IntegerVector cells, NumericVector w, int nr, int nc) {
+  if (nr<1 || nc<1 || (w.size() && w.size()!=cells.size()))
+    stop("Invalid mass grid inputs");
+  NumericMatrix mass(nr,nc);
+  const double *weight=w.size() ? w.begin() : nullptr;
+  for (R_xlen_t i=0; i<cells.size(); ++i) {
+    const int j=cells[i];
+    if (j<0 || j>=mass.size()) stop("Invalid mass grid cell");
+    mass[j]+=weight ? weight[i] : 1.;
+  }
+  return mass;
+}

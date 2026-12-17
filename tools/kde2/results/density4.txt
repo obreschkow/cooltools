@@ -1,0 +1,20 @@
+Algorithm 0
+                  total.time total.pct mem.total self.time self.pct
+"kde2"                 0.275    100.00     518.3     0.150    54.55
+".Call"                0.110     40.00     169.1     0.110    40.00
+"kde2SelectCells"      0.065     23.64     160.3     0.000     0.00
+"kde2MassGrid"         0.045     16.36       8.7     0.000     0.00
+"all"                  0.010      3.64       0.0     0.010     3.64
+"any"                  0.005      1.82       0.0     0.005     1.82
+Algorithm 3
+                         total.time total.pct mem.total self.time self.pct
+"kde2"                        0.710    100.00    1055.7     0.060     8.45
+".Call"                       0.325     45.77     192.2     0.325    45.77
+"kde2BaseGrid"                0.200     28.17      34.6     0.000     0.00
+"smooth.class"                0.200     28.17     221.0     0.000     0.00
+"loadNamespace"               0.190     26.76     201.2     0.000     0.00
+"asNamespace"                 0.155     21.83     136.4     0.000     0.00
+"namespaceImportFrom"         0.155     21.83     136.4     0.000     0.00
+"methods::cacheMetaData"      0.140     19.72     162.3     0.000     0.00
+".updateMethodsInTable"       0.110     15.49     128.3     0.000     0.00
+"lazyLoadDBfetch"             0.090     12.68      51.5     0.090    12.68
