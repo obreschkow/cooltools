@@ -81,8 +81,8 @@ kde2MomentCells <- function(x, xmin, ymin, dx, nr, nc) {
     .Call('_cooltools_kde2MomentCells', PACKAGE = 'cooltools', x, xmin, ymin, dx, nr, nc)
 }
 
-kde2MomentGridRaw <- function(x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc) {
-    .Call('_cooltools_kde2MomentGridRaw', PACKAGE = 'cooltools', x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc)
+kde2MomentGridRaw <- function(x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc, offset = 0L, length = -1L) {
+    .Call('_cooltools_kde2MomentGridRaw', PACKAGE = 'cooltools', x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc, offset, length)
 }
 
 kde2EdgeMass <- function(x, w, xmin, ymin, width, height, nr, nc) {
@@ -91,6 +91,10 @@ kde2EdgeMass <- function(x, w, xmin, ymin, width, height, nr, nc) {
 
 kde2MassGrid <- function(cells, w, nr, nc) {
     .Call('_cooltools_kde2MassGrid', PACKAGE = 'cooltools', cells, w, nr, nc)
+}
+
+kde2VectorRange <- function(x, w, xr, yr, nr, nc) {
+    .Call('_cooltools_kde2VectorRange', PACKAGE = 'cooltools', x, w, xr, yr, nr, nc)
 }
 
 kde2BinDensity <- function(x, w, xrange, yrange, nr, nc, requireAll, local, regional, effective, scale, nthreads) {

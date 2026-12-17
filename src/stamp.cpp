@@ -407,7 +407,7 @@ IntegerVector kde2MomentCells(NumericMatrix x, double xmin, double ymin,
 List kde2MomentGridRaw(NumericMatrix x, NumericVector w, NumericVector v,
                        bool scalar, Nullable<IntegerVector> sel,
                        Nullable<LogicalVector> mask, double xmin, double ymin,
-                       double dx, int nr, int nc) {
+                       double dx, int nr, int nc, int offset=0, int length=-1) {
   const R_xlen_t N=x.nrow(), G=static_cast<R_xlen_t>(nr)*nc;
   const int nm=scalar ? 5 : 9;
   const bool subset=sel.isNotNull(), masked=mask.isNotNull();
@@ -427,19 +427,28 @@ List kde2MomentGridRaw(NumericMatrix x, NumericVector w, NumericVector v,
   double *f=full.begin(), *p=partial.begin();
   const double area=dx*dx, invarea=1/area;
   bool any=false;
-  const R_xlen_t K=subset ? rows.size() : N;
+  // A contiguous vector chunk shares the density and moment cell grid.
+  const bool chunk=length>=0;
+  if (chunk && (subset || scalar || offset<0 || offset>N || length>N-offset))
+    stop("Invalid vector chunk");
+  const R_xlen_t K=chunk ? length : (subset ? rows.size() : N);
+  IntegerVector cells(chunk ? K : 0);
   for (R_xlen_t k=0;k<K;++k) {
     if ((k & 1048575)==0) checkUserInterrupt();
-    const R_xlen_t i=subset ? static_cast<R_xlen_t>(r[k])-1 : k;
+    const R_xlen_t i=subset ? static_cast<R_xlen_t>(r[k])-1 : (chunk ? offset+k : k);
     if (i<0 || i>=N) stop("Invalid moment selection");
     const bool keep=masked && m[i]==TRUE;
     any=any || keep;
     const double vx=u[i], vy=scalar ? 0 : vv[i];
-    if (!std::isfinite(vx) || !std::isfinite(vy)) continue;
+    const bool finite=std::isfinite(vx) && std::isfinite(vy);
+    if (!chunk && !finite) continue;
     const double mass=weight ? weight[i] : 1.;
     const int ix=std::max(0,std::min(nr-1,static_cast<int>(std::floor((a[i]-xmin)/dx))));
     const int iy=std::max(0,std::min(nc-1,static_cast<int>(std::floor((b[i]-ymin)/dx))));
     const R_xlen_t cell=ix+static_cast<R_xlen_t>(nr)*iy;
+    // Invalid velocities still contribute to the density grid.
+    if (chunk) cells[k]=cell;
+    if (!finite) continue;
     double z[9];
     z[0]=mass;
     z[1]=mass*vx;
@@ -461,6 +470,8 @@ List kde2MomentGridRaw(NumericMatrix x, NumericVector w, NumericVector v,
       if (keep) p[index]+=value;
     }
   }
+  if (chunk)
+    return List::create(_["full"]=full,_["selected"]=partial,_["cells"]=cells);
   return List::create(_["full"]=full,_["selected"]=partial,_["any"]=any);
 }
 
@@ -515,6 +526,34 @@ struct DensityFrame {
     return ix+nr*iy;
   }
 };
+
+// First pass for ordinary vector fields. Only selected rows determine
+// the scale and a single ambiguous edge changes the entire grid convention.
+// [[Rcpp::export]]
+SEXP kde2VectorRange(NumericMatrix x, NumericVector w, NumericVector xr,
+                     NumericVector yr, int nr, int nc) {
+  const int n=x.nrow();
+  if (x.ncol()<2 || (w.size() && w.size()!=n) || xr.size()!=2 || yr.size()!=2 ||
+      nr<1 || nc<1) stop("Invalid vector grid inputs");
+  const DensityFrame frame{x.begin(),x.begin()+n,xr[0],xr[1],yr[0],yr[1],
+                           (xr[1]-xr[0])/nr,(yr[1]-yr[0])/nc,nr,nc};
+  int kept=0;
+  bool valid=true;
+  double low=R_PosInf, high=R_NegInf;
+  for (int i=0; i<n; ++i) {
+    if ((i & 1048575)==0) checkUserInterrupt();
+    const int cell=frame.cell(i);
+    if (cell==-1) continue;
+    ++kept;
+    if (cell==-2) valid=false;
+    if (w.size()) {
+      if (!std::isfinite(w[i])) return R_NilValue;
+      low=std::min(low,w[i]);
+      high=std::max(high,w[i]);
+    }
+  }
+  return List::create(_["n"]=kept,_["valid"]=valid,_["low"]=low,_["high"]=high);
+}
 
 // One private integer grid per partition. Counts fit in int because the
 // number of matrix rows does. Weighted sums must retain particle order.

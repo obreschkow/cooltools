@@ -429,8 +429,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // kde2MomentGridRaw
-List kde2MomentGridRaw(NumericMatrix x, NumericVector w, NumericVector v, bool scalar, Nullable<IntegerVector> sel, Nullable<LogicalVector> mask, double xmin, double ymin, double dx, int nr, int nc);
-RcppExport SEXP _cooltools_kde2MomentGridRaw(SEXP xSEXP, SEXP wSEXP, SEXP vSEXP, SEXP scalarSEXP, SEXP selSEXP, SEXP maskSEXP, SEXP xminSEXP, SEXP yminSEXP, SEXP dxSEXP, SEXP nrSEXP, SEXP ncSEXP) {
+List kde2MomentGridRaw(NumericMatrix x, NumericVector w, NumericVector v, bool scalar, Nullable<IntegerVector> sel, Nullable<LogicalVector> mask, double xmin, double ymin, double dx, int nr, int nc, int offset, int length);
+RcppExport SEXP _cooltools_kde2MomentGridRaw(SEXP xSEXP, SEXP wSEXP, SEXP vSEXP, SEXP scalarSEXP, SEXP selSEXP, SEXP maskSEXP, SEXP xminSEXP, SEXP yminSEXP, SEXP dxSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP offsetSEXP, SEXP lengthSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -445,7 +445,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type dx(dxSEXP);
     Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
     Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
-    rcpp_result_gen = Rcpp::wrap(kde2MomentGridRaw(x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc));
+    Rcpp::traits::input_parameter< int >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< int >::type length(lengthSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2MomentGridRaw(x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc, offset, length));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -478,6 +480,22 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
     Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
     rcpp_result_gen = Rcpp::wrap(kde2MassGrid(cells, w, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2VectorRange
+SEXP kde2VectorRange(NumericMatrix x, NumericVector w, NumericVector xr, NumericVector yr, int nr, int nc);
+RcppExport SEXP _cooltools_kde2VectorRange(SEXP xSEXP, SEXP wSEXP, SEXP xrSEXP, SEXP yrSEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type xr(xrSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type yr(yrSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2VectorRange(x, w, xr, yr, nr, nc));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -643,9 +661,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2AdaptiveClassGrid", (DL_FUNC) &_cooltools_kde2AdaptiveClassGrid, 4},
     {"_cooltools_kde2SelectCells", (DL_FUNC) &_cooltools_kde2SelectCells, 9},
     {"_cooltools_kde2MomentCells", (DL_FUNC) &_cooltools_kde2MomentCells, 6},
-    {"_cooltools_kde2MomentGridRaw", (DL_FUNC) &_cooltools_kde2MomentGridRaw, 11},
+    {"_cooltools_kde2MomentGridRaw", (DL_FUNC) &_cooltools_kde2MomentGridRaw, 13},
     {"_cooltools_kde2EdgeMass", (DL_FUNC) &_cooltools_kde2EdgeMass, 8},
     {"_cooltools_kde2MassGrid", (DL_FUNC) &_cooltools_kde2MassGrid, 4},
+    {"_cooltools_kde2VectorRange", (DL_FUNC) &_cooltools_kde2VectorRange, 6},
     {"_cooltools_kde2BinDensity", (DL_FUNC) &_cooltools_kde2BinDensity, 12},
     {"_cooltools_kde2WeightSums", (DL_FUNC) &_cooltools_kde2WeightSums, 2},
     {"_cooltools_kde2BandwidthClasses", (DL_FUNC) &_cooltools_kde2BandwidthClasses, 6},

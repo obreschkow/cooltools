@@ -537,21 +537,30 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     }
     # Match the global edge guard and the weight scale of the original path.
     # Even one near-edge row requires the griddata convention for all chunks.
-    npoints = 0
-    all.cells = TRUE
-    w.min = Inf
-    w.max = -Inf
-    for (start in starts) {
-      ch = read.chunk(start)
-      nn = nrow(ch$x)
-      npoints = npoints+nn
-      all.cells = all.cells && !is.null(ch$cells)
-      if (nn>0 && !is.null(w)) {
-        w.min = min(w.min,min(ch$w))
-        w.max = max(w.max,max(ch$w))
+    scan = if (!scalar && (is.null(w) || (is.double(w) && !is.object(w))))
+      kde2VectorRange(x,if (is.null(w)) numeric(0) else w,xlim.frame,ylim.frame,nr,nc)
+    if (!is.null(scan)) {
+      npoints = scan$n
+      all.cells = scan$valid
+      w.min = scan$low
+      w.max = scan$high
+    } else {
+      npoints = 0
+      all.cells = TRUE
+      w.min = Inf
+      w.max = -Inf
+      for (start in starts) {
+        ch = read.chunk(start)
+        nn = nrow(ch$x)
+        npoints = npoints+nn
+        all.cells = all.cells && !is.null(ch$cells)
+        if (nn>0 && !is.null(w)) {
+          w.min = min(w.min,min(ch$w))
+          w.max = max(w.max,max(ch$w))
+        }
       }
+      if (exists('ch',inherits=FALSE)) rm(ch)
     }
-    if (exists('ch',inherits=FALSE)) rm(ch)
     # Retain legacy handling of unusual non-finite weights.
     if (npoints>0 && !is.null(w) && !is.finite(w.max)) grid.transport = FALSE
   }
@@ -688,10 +697,23 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
         griddata(xx,w=ww,n=c(nr,nc),min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type=type)$field
       }
 
+      # Read original columns directly when the two grid conventions
+      # agree. Keep chunk boundaries and the original reduction order.
+      direct.vector = !is.null(scan) && all.cells && npoints==npoints.all &&
+        all(delta==dpixel) && is.double(v) && !is.object(v)
       for (start in starts) {
-        ch = read.chunk(start,TRUE)
-        if (!nrow(ch$x)) next
-        wc = if (is.null(ch$w)) numeric(0) else as.numeric(ch$w)
+        if (direct.vector) {
+          last = min(npoints.all,start+chunk.size-1)
+          z = kde2MomentGridRaw(x,if (is.null(w)) numeric(0) else w,v,FALSE,NULL,vmask,
+                                xlim.frame[1],ylim.frame[1],dpixel,nr,nc,start-1,last-start+1)
+          ch = list(cells=z$cells)
+          wc = if (is.null(w)) numeric(0) else w[start:last]
+        } else {
+          ch = read.chunk(start,TRUE)
+          if (!nrow(ch$x)) next
+          wc = if (is.null(ch$w)) numeric(0) else as.numeric(ch$w)
+          z = kde2MomentGridRaw(ch$x,wc,ch$v,scalar,NULL,ch$mask,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
+        }
         if (all.cells) {
           base = kde2BaseGrid(ch$cells,wc,nr,nc,effective,w.scale)
           mass.grid = mass.grid+base$mass
@@ -714,14 +736,13 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           sw = sw+sum(ws)
           sw2 = sw2+sum(ws^2)
         }
-        z = kde2MomentGridRaw(ch$x,wc,ch$v,scalar,NULL,ch$mask,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
         g = g+z$full
         if (masked) gm = gm+z$selected
         if (algorithm=='regional') {
           # Class order in the original implementation is the first
           # occurrence in particle order, including zero-weight particles.
-          mc = kde2MomentCells(ch$x,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
-          if (same.cells && any(mc!=ch$cells+1L)) same.cells = FALSE
+          mc = if (direct.vector) ch$cells+1L else kde2MomentCells(ch$x,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
+          if (!direct.vector && same.cells && any(mc!=ch$cells+1L)) same.cells = FALSE
           u = unique(mc)
           u = u[!seen[u]]
           first.cells = c(first.cells,u)
