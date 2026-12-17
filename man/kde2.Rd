@@ -15,7 +15,7 @@ kde2(
   sigma.min = 0,
   sigma.max = Inf,
   reflect = "",
-  algorithm = "knn",
+  algorithm = "local",
   probability = FALSE,
   neff = NULL,
   dx = NULL,

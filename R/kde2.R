@@ -383,7 +383,7 @@
 #' @export
 kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
                 smoothing = 1, sigma=NULL, sigma.min=0, sigma.max=Inf,
-                reflect='', algorithm='knn', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=0L, sub=2L) {
+                reflect='', algorithm='local', probability=FALSE, neff=NULL, dx=NULL, method="auto", v=NULL, vmask=NULL, nthreads=0L, sub=2L) {
 
   if (length(nthreads)!=1L || !is.numeric(nthreads) || !is.finite(nthreads) || nthreads<0 || nthreads>.Machine$integer.max || nthreads!=floor(nthreads)) stop("nthreads must be a non-negative integer.")
   nthreads = as.integer(nthreads)
