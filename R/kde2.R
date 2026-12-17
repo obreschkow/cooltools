@@ -864,7 +864,10 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
           N.eff = npoints
           if (!is.null(w)) {
             scale = max(w)
-            if (scale>0) {
+            if (!transport && is.double(w) && is.finite(scale) && scale>0) {
+              sums = kde2WeightSums(w,scale)
+              N.eff = sums[1]^2/sums[2]
+            } else if (scale>0) {
               ws = w/scale
               N.eff = sum(ws)^2/sum(ws^2)
             } else N.eff = 0

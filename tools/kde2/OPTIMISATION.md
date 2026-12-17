@@ -181,3 +181,13 @@ samples. Track only the first visit to each grid cell. All 175 checks passed.
 Regional 10M 310 to 232 ms with another 78 MiB heap and 76 MiB RSS saved.
 The paired regional timing also improved in both process orders. Local's
 apparent slowdown reversed in the reverse-order runs (221 to 205 ms).
+
+### 10. Gaussian effective count (accepted)
+
+Five scaled R weight reductions took 262 ms at 10M. Accumulate both
+sums in order with rounded double squares and long double accumulators,
+retaining the R path for nonfinite scale. Nine direct sum comparisons
+passed alongside all 175 checks. Paired 109 to 92 ms and 153 MiB less
+heap. Manual vector again varied across the cap (603 then 596 MiB;
+unchanged heap on both) on a path which does not use Gaussian weight sums.
+The long-double checks here were on macOS arm64. Retest on other ABIs.

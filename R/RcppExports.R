@@ -97,6 +97,10 @@ kde2BinDensity <- function(x, w, xrange, yrange, nr, nc, requireAll, local, regi
     .Call('_cooltools_kde2BinDensity', PACKAGE = 'cooltools', x, w, xrange, yrange, nr, nc, requireAll, local, regional, effective, scale)
 }
 
+kde2WeightSums <- function(w, scale) {
+    .Call('_cooltools_kde2WeightSums', PACKAGE = 'cooltools', w, scale)
+}
+
 # Register entry points for exported C++ functions
 methods::setLoadAction(function(ns) {
     .Call('_cooltools_RcppExport_registerCCallable', PACKAGE = 'cooltools')

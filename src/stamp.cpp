@@ -539,3 +539,18 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   return List::create(_["mass"]=mass,_["n"]=kept,_["first"]=first,_["count"]=weight ? count : mass,
                       _["m"]=m,_["q"]=q);
 }
+
+// Match R's sum(w/scale) and sum((w/scale)^2) in particle order.
+// Round the square to double before accumulation, as in the R vector.
+// [[Rcpp::export]]
+NumericVector kde2WeightSums(NumericVector w, double scale) {
+  long double total=0, squares=0;
+  for (R_xlen_t i=0; i<w.size(); ++i) {
+    if ((i & 1048575)==0) checkUserInterrupt();
+    const double v=w[i]/scale;
+    const volatile double square=v*v;
+    total+=v;
+    squares+=square;
+  }
+  return NumericVector::create(double(total),double(squares));
+}
