@@ -480,6 +480,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2FixedMass
+SEXP kde2FixedMass(NumericMatrix x, NumericVector w, NumericVector xrange, NumericVector yrange, int nr, int nc, bool requireAll);
+RcppExport SEXP _cooltools_kde2FixedMass(SEXP xSEXP, SEXP wSEXP, SEXP xrangeSEXP, SEXP yrangeSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP requireAllSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type xrange(xrangeSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type yrange(yrangeSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    Rcpp::traits::input_parameter< bool >::type requireAll(requireAllSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2FixedMass(x, w, xrange, yrange, nr, nc, requireAll));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -527,6 +544,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2MomentGridRaw", (DL_FUNC) &_cooltools_kde2MomentGridRaw, 11},
     {"_cooltools_kde2EdgeMass", (DL_FUNC) &_cooltools_kde2EdgeMass, 8},
     {"_cooltools_kde2MassGrid", (DL_FUNC) &_cooltools_kde2MassGrid, 4},
+    {"_cooltools_kde2FixedMass", (DL_FUNC) &_cooltools_kde2FixedMass, 7},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

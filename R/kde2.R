@@ -549,15 +549,27 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     if (npoints>0 && !is.null(w) && !is.finite(w.max)) grid.transport = FALSE
   }
   if (!grid.transport) {
-    if (fused) {
-      selected = kde2SelectCells(x,xlim.frame[1],xlim.frame[2],ylim.frame[1],ylim.frame[2],delta[1],delta[2],nr,nc)
-      s = selected$s
-      cells = selected$cells
-      rm(selected)
-    } else {
-      s = which(x[,1]>=xlim.frame[1] & x[,1]<=xlim.frame[2] & x[,2]>=ylim.frame[1] & x[,2]<=ylim.frame[2])
+    # For fixed density the grid is sufficient. Weighted Gaussian bandwidth
+    # needs the selected weights, so fall back if any rows are excluded.
+    fixed = NULL
+    if (fused && !transport && algorithm %in% c("histogram","gaussian") &&
+        (is.null(w) || is.double(w)) && npoints.all >= as.double(nr)*nc) {
+      fixed = kde2FixedMass(x,if (is.null(w)) numeric(0) else w,xlim.frame,ylim.frame,
+                           nr,nc,algorithm=="gaussian" && !is.null(w))
     }
-    npoints = length(s)
+    if (!is.null(fixed)) {
+      npoints = fixed$n
+    } else {
+      if (fused) {
+        selected = kde2SelectCells(x,xlim.frame[1],xlim.frame[2],ylim.frame[1],ylim.frame[2],delta[1],delta[2],nr,nc)
+        s = selected$s
+        cells = selected$cells
+        rm(selected)
+      } else {
+        s = which(x[,1]>=xlim.frame[1] & x[,1]<=xlim.frame[2] & x[,2]>=ylim.frame[1] & x[,2]<=ylim.frame[2])
+      }
+      npoints = length(s)
+    }
   }
   if (algorithm %in% c('gaussian','local','regional','knn')) {
     if (is.null(neff)) neff = 1+min(max(0,npoints-1),max(2,round(log10(npoints+1))))
@@ -793,20 +805,22 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     } else {
 
 
-      # Fused selection preserves row order. Avoid full-length copies on
-      # density grids when all rows survive, including regional smoothing.
-      intact = fused && !transport && npoints==npoints.all
-      if (!intact && !(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
-      if (!is.null(w) && !intact) w = w[s]
-      if (!is.null(sigma)) sigma = sigma[s]
+      if (is.null(fixed)) {
+        # Fused selection preserves row order. Avoid full-length copies on
+        # density grids when all rows survive, including regional smoothing.
+        intact = fused && !transport && npoints==npoints.all
+        if (!intact && !(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
+        if (!is.null(w) && !intact) w = w[s]
+        if (!is.null(sigma)) sigma = sigma[s]
 
-      # Shared source indices for density gridding. Preserve the original
-      # griddata path for edge cases and unusually large grids.
-      nr = nx+2*h; nc = ny+2*h
-      delta = c(diff(xlim.frame)/nr,diff(ylim.frame)/nc)
-      area = prod(delta)
-      if (!fused) cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
-      ww = if (is.null(w)) numeric(0) else as.numeric(w)
+        # Shared source indices for density gridding. Preserve the original
+        # griddata path for edge cases and unusually large grids.
+        nr = nx+2*h; nc = ny+2*h
+        delta = c(diff(xlim.frame)/nr,diff(ylim.frame)/nc)
+        area = prod(delta)
+        if (!fused) cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
+        ww = if (is.null(w)) numeric(0) else as.numeric(w)
+      }
       if (transport) {
         # Crop aligned inputs for individual-bandwidth algorithms or the
         # generic fallback. Moments themselves are accumulated in C++.
@@ -831,7 +845,11 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
       if (algorithm%in%c('histogram','gaussian')) {
 
-        field = if (is.null(cells)) griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field else kde2MassGrid(cells,ww,nr,nc)/area
+        field = if (!is.null(fixed)) {
+          fixed$mass/area
+        } else if (is.null(cells)) {
+          griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
+        } else kde2MassGrid(cells,ww,nr,nc)/area
         # Global effective surface density, measured over the same window as the cropped sample.
         bandwidth = 0
         if (algorithm=='gaussian' && smoothing>0) {

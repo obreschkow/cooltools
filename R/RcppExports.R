@@ -93,6 +93,10 @@ kde2MassGrid <- function(cells, w, nr, nc) {
     .Call('_cooltools_kde2MassGrid', PACKAGE = 'cooltools', cells, w, nr, nc)
 }
 
+kde2FixedMass <- function(x, w, xrange, yrange, nr, nc, requireAll) {
+    .Call('_cooltools_kde2FixedMass', PACKAGE = 'cooltools', x, w, xrange, yrange, nr, nc, requireAll)
+}
+
 # Register entry points for exported C++ functions
 methods::setLoadAction(function(ns) {
     .Call('_cooltools_RcppExport_registerCCallable', PACKAGE = 'cooltools')

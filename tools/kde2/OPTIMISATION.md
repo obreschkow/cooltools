@@ -156,3 +156,11 @@ the original missing-value behaviour and transport path. All 175 checks
 passed and all 48 cases were measured. Histogram density10m fell from
 98.5 to 81.0 ms with 30 MiB less R heap and 151 MiB less RSS.
 Accepted after paired validation (104 to 81 ms histogram, all digests equal).
+
+### 7. Fixed-grid traversal (accepted)
+
+density6.txt shows selection and mass gridding using 55% of histogram
+samples together. Combine these passes into one for dense fixed grids.
+Keep the original edge path and cropped weighted Gaussian bandwidth.
+All 175 checks and 48 cases passed. Paired 10M histogram 84 to 59 ms,
+Gaussian 127 to 105 ms. Peak R heap dropped another 73 MiB on each.
