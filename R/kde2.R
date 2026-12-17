@@ -562,7 +562,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       if (!regional.grid || (all(delta==dpixel) && is.finite(scale))) {
         binned = kde2BinDensity(x,if (is.null(w)) numeric(0) else w,xlim.frame,ylim.frame,
                                 nr,nc,algorithm!="histogram" && !is.null(w),local.grid,
-                                regional.grid,effective,if (scale==0) 1 else scale)
+                                regional.grid,effective,if (scale==0) 1 else scale,nthreads)
       }
     }
     if (!is.null(binned)) {

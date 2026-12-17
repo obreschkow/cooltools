@@ -191,3 +191,16 @@ passed alongside all 175 checks. Paired 109 to 92 ms and 153 MiB less
 heap. Manual vector again varied across the cap (603 then 596 MiB;
 unchanged heap on both) on a path which does not use Gaussian weight sums.
 The long-double checks here were on macOS arm64. Retest on other ABIs.
+
+### 11. Parallel unweighted counts (accepted)
+
+Binning represented 56% of histogram samples in density10. Use
+RcppParallel partitions with at most 16 MiB total integer scratch space
+for well-populated unweighted grids. Do not reorder floating sums or regional
+first occurrences. The 48-case single-thread matrix passed the peak cap,
+and all 184 checks passed. Matched 4-thread 10M unweighted histogram,
+Gaussian and local times fell from 34.9/37.9/50.1 to 9.9/12.8/25.3 ms.
+Identical output digests and R heaps at one and four threads. Column order
+in unweighted*.csv is algorithm, threads, digest, seconds, heap and RSS MiB,
+then five raw timings in seconds. Single-thread histogram 33.6 vs 35.1 ms
+needs rechecking alongside the final build.

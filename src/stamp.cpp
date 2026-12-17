@@ -490,12 +490,55 @@ NumericMatrix kde2MassGrid(IntegerVector cells, NumericVector w, int nr, int nc)
   return mass;
 }
 
+// Distinguish a cropped row (-1) from an ambiguous edge (-2).
+struct DensityFrame {
+  const double *a, *b;
+  double xmin, xmax, ymin, ymax, dx, dy;
+  int nr, nc;
+
+  int cell(int i) const {
+    if (!(a[i]>=xmin && a[i]<=xmax && b[i]>=ymin && b[i]<=ymax)) return -1;
+    const double u=(a[i]-xmin)/dx, v=(b[i]-ymin)/dy;
+    if (!std::isfinite(u) || !std::isfinite(v) ||
+        std::abs(u-std::round(u))<1e-10 || std::abs(v-std::round(v))<1e-10)
+      return -2;
+    const int ix=std::max(0,std::min(nr-1,int(std::floor(u))));
+    const int iy=std::max(0,std::min(nc-1,int(std::floor(v))));
+    return ix+nr*iy;
+  }
+};
+
+// One private integer grid per partition. Counts fit in int because the
+// number of matrix rows does. Weighted sums must retain particle order.
+struct DensityCounts : RcppParallel::Worker {
+  const DensityFrame frame;
+  const size_t partitions, size, rows;
+  std::vector<int> counts, kept;
+
+  DensityCounts(DensityFrame f, int parts, int n):
+    frame(f), partitions(parts), size(f.nr*f.nc), rows(n),
+    counts(size*partitions), kept(parts) {}
+
+  void operator()(size_t begin, size_t end) {
+    for (size_t p=begin; p<end; ++p) {
+      int *dest=counts.data()+p*size;
+      int n=0;
+      for (size_t i=p*rows/partitions; i<(p+1)*rows/partitions; ++i) {
+        const int j=frame.cell(i);
+        if (j==-2) { n=-1; break; }
+        if (j>=0) { ++dest[j]; ++n; }
+      }
+      kept[p]=n;
+    }
+  }
+};
+
 // Bin density without storing a row and cell per particle.
 // On ambiguous edges defer to the existing griddata convention.
 // [[Rcpp::export]]
 SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
                    NumericVector yrange, int nr, int nc, bool requireAll,
-                   bool local, bool regional, bool effective, double scale) {
+                   bool local, bool regional, bool effective, double scale, int nthreads) {
   const int n=x.nrow();
   if (x.ncol()<2 || (w.size() && w.size()!=n) || xrange.size()!=2 ||
       yrange.size()!=2 || nr<1 || nc<1) stop("Invalid density grid inputs");
@@ -511,28 +554,37 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   std::vector<int> first;
   if (regional) first.reserve(mass.size());
   int kept=0;
+  const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
+  // Bound scratch storage to 16 MiB and use only well-populated grids.
+  if (!weight && !regional && nthreads>1 && n>=1000000 && n/16>=mass.size()) {
+    const int parts=std::min(nthreads,int((16*1024*1024/sizeof(int))/mass.size()));
+    if (parts>=2) {
+      DensityCounts bins(frame,parts,n);
+      RcppParallel::parallelFor(0,parts,bins,1,parts);
+      for (int p=0; p<parts; ++p) {
+        if (bins.kept[p]<0) return R_NilValue;
+        kept+=bins.kept[p];
+        for (size_t j=0; j<bins.size; ++j) mass[j]+=bins.counts[p*bins.size+j];
+      }
+      return List::create(_["mass"]=mass,_["n"]=kept,_["count"]=mass);
+    }
+  }
   for (int i=0; i<n; ++i) {
     if ((i & 1048575)==0) checkUserInterrupt();
-    if (!(a[i]>=xmin && a[i]<=xmax && b[i]>=ymin && b[i]<=ymax)) {
-      if (requireAll) return R_NilValue;
+    const int cell=frame.cell(i);
+    if (cell<0) {
+      if (cell==-2 || requireAll) return R_NilValue;
       continue;
     }
-    const double u=(a[i]-xmin)/dx, v=(b[i]-ymin)/dy;
-    if (!std::isfinite(u) || !std::isfinite(v) ||
-        std::abs(u-std::round(u))<1e-10 || std::abs(v-std::round(v))<1e-10)
-      return R_NilValue;
-    const int ix=std::max(0,std::min(nr-1,int(std::floor(u))));
-    const int iy=std::max(0,std::min(nc-1,int(std::floor(v))));
     const double value=weight ? weight[i] : 1.;
     if (regional) {
-      const int cell=ix+nr*iy;
       if (!seen[cell]) { seen[cell]=1; first.push_back(cell); }
     }
-    mass(ix,iy)+=value;
-    if (local && weight) count(ix,iy)+=1.;
+    mass[cell]+=value;
+    if (local && weight) count[cell]+=1.;
     if (effective) {
       const double z=value/scale;
-      m(ix,iy)+=z; q(ix,iy)+=z*z;
+      m[cell]+=z; q[cell]+=z*z;
     }
     ++kept;
   }

@@ -93,8 +93,8 @@ kde2MassGrid <- function(cells, w, nr, nc) {
     .Call('_cooltools_kde2MassGrid', PACKAGE = 'cooltools', cells, w, nr, nc)
 }
 
-kde2BinDensity <- function(x, w, xrange, yrange, nr, nc, requireAll, local, regional, effective, scale) {
-    .Call('_cooltools_kde2BinDensity', PACKAGE = 'cooltools', x, w, xrange, yrange, nr, nc, requireAll, local, regional, effective, scale)
+kde2BinDensity <- function(x, w, xrange, yrange, nr, nc, requireAll, local, regional, effective, scale, nthreads) {
+    .Call('_cooltools_kde2BinDensity', PACKAGE = 'cooltools', x, w, xrange, yrange, nr, nc, requireAll, local, regional, effective, scale, nthreads)
 }
 
 kde2WeightSums <- function(w, scale) {

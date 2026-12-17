@@ -481,8 +481,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // kde2BinDensity
-SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange, NumericVector yrange, int nr, int nc, bool requireAll, bool local, bool regional, bool effective, double scale);
-RcppExport SEXP _cooltools_kde2BinDensity(SEXP xSEXP, SEXP wSEXP, SEXP xrangeSEXP, SEXP yrangeSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP requireAllSEXP, SEXP localSEXP, SEXP regionalSEXP, SEXP effectiveSEXP, SEXP scaleSEXP) {
+SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange, NumericVector yrange, int nr, int nc, bool requireAll, bool local, bool regional, bool effective, double scale, int nthreads);
+RcppExport SEXP _cooltools_kde2BinDensity(SEXP xSEXP, SEXP wSEXP, SEXP xrangeSEXP, SEXP yrangeSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP requireAllSEXP, SEXP localSEXP, SEXP regionalSEXP, SEXP effectiveSEXP, SEXP scaleSEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -497,7 +497,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type regional(regionalSEXP);
     Rcpp::traits::input_parameter< bool >::type effective(effectiveSEXP);
     Rcpp::traits::input_parameter< double >::type scale(scaleSEXP);
-    rcpp_result_gen = Rcpp::wrap(kde2BinDensity(x, w, xrange, yrange, nr, nc, requireAll, local, regional, effective, scale));
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2BinDensity(x, w, xrange, yrange, nr, nc, requireAll, local, regional, effective, scale, nthreads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -560,7 +561,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2MomentGridRaw", (DL_FUNC) &_cooltools_kde2MomentGridRaw, 11},
     {"_cooltools_kde2EdgeMass", (DL_FUNC) &_cooltools_kde2EdgeMass, 8},
     {"_cooltools_kde2MassGrid", (DL_FUNC) &_cooltools_kde2MassGrid, 4},
-    {"_cooltools_kde2BinDensity", (DL_FUNC) &_cooltools_kde2BinDensity, 11},
+    {"_cooltools_kde2BinDensity", (DL_FUNC) &_cooltools_kde2BinDensity, 12},
     {"_cooltools_kde2WeightSums", (DL_FUNC) &_cooltools_kde2WeightSums, 2},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
