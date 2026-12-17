@@ -554,6 +554,56 @@ struct WeightSums {
   }
 };
 
+// Stable routing of one block to disjoint contiguous regions of the grid.
+// Each producer processes one consecutive subrange of the input. Consumers
+// read those subranges in order, so additions never change order in a cell.
+struct RoutedMass : RcppParallel::Worker {
+  struct Hit { int cell, row; };
+  const DensityFrame frame;
+  const double *weight;
+  double *mass;
+  const int parts;
+  const double factor;
+  int start=0, length=0;
+  bool deposit=false;
+  std::vector<int> cells, kept, limits;
+  std::vector<Hit> hits;
+  RoutedMass(DensityFrame f,const double *w,double *dest,int p):
+    frame(f),weight(w),mass(dest),parts(p),factor(double(p)/(f.nr*f.nc)),
+    cells(524288),kept(p),limits(p*(p+1)),hits(cells.size()) {}
+  void route(int p) {
+    const int lo=p*length/parts, hi=(p+1)*length/parts;
+    int *bound=limits.data()+p*(parts+1);
+    int offset[8]={};
+    for (int j=lo;j<hi;++j) {
+      const int c=frame.cell(start+j);
+      if (c==-2) { kept[p]=-1; return; }
+      cells[j]=c;
+      if (c>=0) ++offset[int(c*factor)];
+    }
+    bound[0]=lo;
+    for (int t=0;t<parts;++t) {
+      bound[t+1]=bound[t]+offset[t];
+      offset[t]=bound[t];
+    }
+    kept[p]=bound[parts]-lo;
+    for (int j=lo;j<hi;++j) {
+      const int c=cells[j];
+      if (c>=0) hits[offset[int(c*factor)]++]={c,start+j};
+    }
+  }
+  void operator()(size_t begin,size_t end) {
+    for (size_t t=begin;t<end;++t) {
+      if (!deposit) { route(t); continue; }
+      for (int p=0;p<parts;++p) {
+        const int *bound=limits.data()+p*(parts+1);
+        for(int j=bound[t];j<bound[t+1];++j)
+          mass[hits[j].cell]+=weight[hits[j].row];
+      }
+    }
+  }
+};
+
 // Bin density without storing a row and cell per particle.
 // On ambiguous edges defer to the existing griddata convention.
 // [[Rcpp::export]]
@@ -576,6 +626,24 @@ SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
   if (regional) first.reserve(mass.size());
   int kept=0;
   const DensityFrame frame{a,b,xmin,xmax,ymin,ymax,dx,dy,nr,nc};
+  if (weight && !local && !regional && !requireAll && nthreads>=4 && n>=1000000) {
+    const int parts=std::min(8,nthreads);
+    RoutedMass bins(frame,weight,mass.begin(),parts);
+    while (bins.start<n) {
+      checkUserInterrupt();
+      bins.length=std::min(n-bins.start,int(bins.cells.size()));
+      bins.deposit=false;
+      RcppParallel::parallelFor(0,parts,bins,1,parts);
+      for (int amount : bins.kept) {
+        if (amount<0) return R_NilValue;
+        kept+=amount;
+      }
+      bins.deposit=true;
+      RcppParallel::parallelFor(0,parts,bins,1,parts);
+      bins.start+=bins.length;
+    }
+    return List::create(_["mass"]=mass,_["n"]=kept);
+  }
   if (weight && requireAll && !local && !regional) {
     // Weighted Gaussian density also needs the global effective count.
     WeightSums sums;

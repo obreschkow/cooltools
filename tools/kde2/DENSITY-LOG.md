@@ -75,3 +75,29 @@ Incorporate ordered scaled sums into weighted Gaussian gridding and
 reuse the same rounding helper on fallback. 10M 77 to 61 ms (paired
 76 to 62), no change in peaks. 240 checks passed. Manual vector row
 repeated at 503 MiB RSS. threads23.csv is the pre-parallel control.
+
+## 24. Parallel cell projection (rejected)
+
+Project blocks of 262144 indices with RcppParallel and commit weighted
+deposits serially. Digests matched at all four thread counts. The serial
+scatter and scheduling consumed the expected gains. 4-thread histogram
+slowed 54 to 65 ms and 64 to 69 on reverse-order repeat. Some 8-thread
+gains did not justify the inconsistency at lower thread counts. All 240
+checks and 48 benchmarks ran; this code was confined to the scratch build.
+
+## 25. Parallel column bands (rejected)
+
+Each thread owned a range of destination columns and filtered all y
+coordinates. Exact results but too much redundant work. 10M weighted
+histogram 90–101 ms at 2–8 threads vs 54 ms serial. 240 checks passed.
+
+## 26. Stable parallel routing (accepted)
+
+Project consecutive input segments into 524288-row blocks. Route to
+disjoint destination bands and read producer segments in order. The
+existing RcppParallel runtime avoids a new scheduler. Scratch space is
+about 6 MiB. Enabled only for weighted histogram with at least 1M
+particles and four requested threads. 10M four-thread 54 to 36 ms and
+eight-thread 54 to 33 ms, repeated at 36/33. Single-thread unchanged.
+All 240 checks passed, plus 16 matched runs (routing.R) covering partial
+blocks, crop, concentrated particles and an edge in the last block.
