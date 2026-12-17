@@ -411,6 +411,43 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2MomentCells
+IntegerVector kde2MomentCells(NumericMatrix x, double xmin, double ymin, double dx, int nr, int nc);
+RcppExport SEXP _cooltools_kde2MomentCells(SEXP xSEXP, SEXP xminSEXP, SEXP yminSEXP, SEXP dxSEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< double >::type xmin(xminSEXP);
+    Rcpp::traits::input_parameter< double >::type ymin(yminSEXP);
+    Rcpp::traits::input_parameter< double >::type dx(dxSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2MomentCells(x, xmin, ymin, dx, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
+// kde2MomentGridRaw
+List kde2MomentGridRaw(NumericMatrix x, NumericVector w, NumericVector v, bool scalar, Nullable<IntegerVector> sel, Nullable<LogicalVector> mask, double xmin, double ymin, double dx, int nr, int nc);
+RcppExport SEXP _cooltools_kde2MomentGridRaw(SEXP xSEXP, SEXP wSEXP, SEXP vSEXP, SEXP scalarSEXP, SEXP selSEXP, SEXP maskSEXP, SEXP xminSEXP, SEXP yminSEXP, SEXP dxSEXP, SEXP nrSEXP, SEXP ncSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type v(vSEXP);
+    Rcpp::traits::input_parameter< bool >::type scalar(scalarSEXP);
+    Rcpp::traits::input_parameter< Nullable<IntegerVector> >::type sel(selSEXP);
+    Rcpp::traits::input_parameter< Nullable<LogicalVector> >::type mask(maskSEXP);
+    Rcpp::traits::input_parameter< double >::type xmin(xminSEXP);
+    Rcpp::traits::input_parameter< double >::type ymin(yminSEXP);
+    Rcpp::traits::input_parameter< double >::type dx(dxSEXP);
+    Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
+    Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2MomentGridRaw(x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -454,6 +491,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2AdaptiveClassOrder", (DL_FUNC) &_cooltools_kde2AdaptiveClassOrder, 2},
     {"_cooltools_kde2AdaptiveClassGrid", (DL_FUNC) &_cooltools_kde2AdaptiveClassGrid, 4},
     {"_cooltools_kde2SelectCells", (DL_FUNC) &_cooltools_kde2SelectCells, 9},
+    {"_cooltools_kde2MomentCells", (DL_FUNC) &_cooltools_kde2MomentCells, 6},
+    {"_cooltools_kde2MomentGridRaw", (DL_FUNC) &_cooltools_kde2MomentGridRaw, 11},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

@@ -77,6 +77,14 @@ kde2SelectCells <- function(x, xmin, xmax, ymin, ymax, dx, dy, nr, nc) {
     .Call('_cooltools_kde2SelectCells', PACKAGE = 'cooltools', x, xmin, xmax, ymin, ymax, dx, dy, nr, nc)
 }
 
+kde2MomentCells <- function(x, xmin, ymin, dx, nr, nc) {
+    .Call('_cooltools_kde2MomentCells', PACKAGE = 'cooltools', x, xmin, ymin, dx, nr, nc)
+}
+
+kde2MomentGridRaw <- function(x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc) {
+    .Call('_cooltools_kde2MomentGridRaw', PACKAGE = 'cooltools', x, w, v, scalar, sel, mask, xmin, ymin, dx, nr, nc)
+}
+
 # Register entry points for exported C++ functions
 methods::setLoadAction(function(ns) {
     .Call('_cooltools_RcppExport_registerCCallable', PACKAGE = 'cooltools')

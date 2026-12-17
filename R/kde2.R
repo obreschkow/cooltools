@@ -64,6 +64,8 @@
 #'
 #' This quantity equals the ordinary particle count for equal weights and decreases with increasing inequality of the weights. It is invariant under a common rescaling of all weights.
 #'
+#' Grid-based transport (histogram, gaussian, local and regional) bins bounded chunks
+#' of the input before smoothing. No particle-length matrix of transport moments is constructed.
 #' Gaussian, local and regional estimate bandwidths using only the first two coordinates; knn uses all input dimensions. All algorithms return a two-dimensional density field.
 #'
 #' Gaussian, local and regional share a common smoothing principle: the bandwidth is proportional to the radius of a circle containing the target effective population at the estimated surface density. They differ in the spatial scale on which that density is estimated.
@@ -414,7 +416,15 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       if (!is.vector(w)) stop('If given, w must be a vector.')
       if (length(w) != npoints.all) stop('If given, w must be a N-vector.')
     }
-    if (any(w<0)) stop('kde2 cannot handle negative weights, as it deals with probability densities')
+    if (length(w)>1e6L) {
+      negative = FALSE
+      for (start in seq.int(1,length(w),by=1e6L)) {
+        z = any(w[seq.int(start,min(length(w),start+1e6L-1))]<0)
+        negative = negative || z
+        if (isTRUE(negative)) break
+      }
+    } else negative = any(w<0)
+    if (negative) stop('kde2 cannot handle negative weights, as it deals with probability densities')
   }
   if (npoints.all>1) {
     if (is.null(xlim)) xlim=range(x[,1])
@@ -499,15 +509,54 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
   delta = c(diff(xlim.frame)/nr,diff(ylim.frame)/nc)
   area = prod(delta)
   fused = is.matrix(x) && typeof(x)=='double' && !is.object(x) && as.double(nr)*nc < .Machine$integer.max
-  if (fused) {
-    selected = kde2SelectCells(x,xlim.frame[1],xlim.frame[2],ylim.frame[1],ylim.frame[2],delta[1],delta[2],nr,nc)
-    s = selected$s
-    cells = selected$cells
-    rm(selected)
-  } else {
-    s = which(x[,1]>=xlim.frame[1] & x[,1]<=xlim.frame[2] & x[,2]>=ylim.frame[1] & x[,2]<=ylim.frame[2])
+  # For grid-based transport, read bounded chunks instead of cropping the
+  # entire particle sample or allocating a moment matrix and class per particle.
+  # Keep the existing density-only and individual-bandwidth paths.
+  grid.transport = fused && transport && algorithm %in% c('histogram','gaussian','local','regional')
+  if (grid.transport) {
+    chunk.size = 1e6L
+    starts = if (npoints.all>0) seq.int(1,npoints.all,by=chunk.size) else numeric(0)
+    read.chunk = function(start, with.v=FALSE) {
+      k = seq.int(start,min(npoints.all,start+chunk.size-1))
+      xx = x[k,1:2,drop=FALSE]
+      z = kde2SelectCells(xx,xlim.frame[1],xlim.frame[2],ylim.frame[1],ylim.frame[2],delta[1],delta[2],nr,nc)
+      k = k[z$s]
+      list(x=xx[z$s,,drop=FALSE], cells=z$cells,
+           w=if (!is.null(w)) w[k] else NULL,
+           v=if (with.v) { if (scalar) v[k] else v[k,,drop=FALSE] } else NULL,
+           mask=if (with.v && masked) vmask[k] else NULL)
+    }
+    # Match the global edge guard and the weight scale of the original path.
+    # Even one near-edge row requires the griddata convention for all chunks.
+    npoints = 0
+    all.cells = TRUE
+    w.min = Inf
+    w.max = -Inf
+    for (start in starts) {
+      ch = read.chunk(start)
+      nn = nrow(ch$x)
+      npoints = npoints+nn
+      all.cells = all.cells && !is.null(ch$cells)
+      if (nn>0 && !is.null(w)) {
+        w.min = min(w.min,min(ch$w))
+        w.max = max(w.max,max(ch$w))
+      }
+    }
+    if (exists('ch',inherits=FALSE)) rm(ch)
+    # Retain legacy handling of unusual non-finite weights.
+    if (npoints>0 && !is.null(w) && !is.finite(w.max)) grid.transport = FALSE
   }
-  npoints = length(s)
+  if (!grid.transport) {
+    if (fused) {
+      selected = kde2SelectCells(x,xlim.frame[1],xlim.frame[2],ylim.frame[1],ylim.frame[2],delta[1],delta[2],nr,nc)
+      s = selected$s
+      cells = selected$cells
+      rm(selected)
+    } else {
+      s = which(x[,1]>=xlim.frame[1] & x[,1]<=xlim.frame[2] & x[,2]>=ylim.frame[1] & x[,2]<=ylim.frame[2])
+    }
+    npoints = length(s)
+  }
   if (algorithm %in% c('gaussian','local','regional','knn')) {
     if (is.null(neff)) neff = 1+min(max(0,npoints-1),max(2,round(log10(npoints+1))))
     if (length(neff)!=1 || !is.numeric(neff) || !is.finite(neff) || neff<1) stop('neff must be finite and at least one')
@@ -524,79 +573,6 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
   }
 
   if (npoints>=1) {
-
-    # These density paths need only cell indices, not a copy of x.
-    if (!(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
-    if (!is.null(w)) w = w[s]
-    if (!is.null(sigma)) sigma = sigma[s]
-
-    # Shared source indices for density gridding. Preserve the original
-    # griddata path for edge cases and unusually large grids.
-    nr = nx+2*h; nc = ny+2*h
-    delta = c(diff(xlim.frame)/nr,diff(ylim.frame)/nc)
-    area = prod(delta)
-    if (!fused) cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
-    ww = if (is.null(w)) numeric(0) else as.numeric(w)
-    if (transport) {
-      # Retain all particles in bandwidth estimation, including those with missing velocities.
-      if (scalar) {
-        v = v[s]
-        if (masked) vmask = vmask[s]
-        good = is.finite(v)
-        v[!good] = 0
-        mass = if (is.null(w)) rep(1,npoints) else w
-        mass[!good] = 0
-        values = cbind(mass,mass*v,mass*v^2,mass,mass^2/dpixel^2)
-      } else {
-        v = v[s,,drop=FALSE]
-        if (masked) vmask = vmask[s]
-        good = is.finite(v[,1]) & is.finite(v[,2])
-        v[!good,] = 0
-        mass = if (is.null(w)) rep(1,npoints) else w
-        mass[!good] = 0
-        speed = sqrt(v[,1]^2+v[,2]^2)
-        direction = v
-        moving = speed>0
-        direction[moving,] = v[moving,,drop=FALSE]/speed[moving]
-        values = cbind(mass,mass*v[,1],mass*v[,2],mass*speed,mass*direction[,1],mass*direction[,2],mass*speed^2,mass,mass^2/dpixel^2)
-      }
-
-      # Bin all moment fields in one compiled pass per bandwidth class.
-      # The grid geometry is identical to the density grid.
-      moment.grid = function(sel) {
-        kde2MomentGrid(x,values,sel,xlim.frame[1],ylim.frame[1],dpixel,nx+2*h,ny+2*h)
-      }
-      moment.grid.masked = function(sel) {
-        kde2MomentGridMasked(x,values,sel,vmask,xlim.frame[1],ylim.frame[1],dpixel,nx+2*h,ny+2*h)
-      }
-      # Use the density map for backend selection, not the signed moment maps.
-      # Q uses squared kernel coefficients, without renormalizing them.
-      # B uses the actual quantized bandwidth, in coordinate units.
-      smooth.moments = function(g, bandwidth, reference, density=NULL) {
-        z = lapply(seq_len(nm-2L),function(j) {
-          a = g[,,j]
-          if (j==1 && !is.null(density) && identical(a,reference)) return(density)
-          if (all(a==0)) return(a)
-          smooth.class(a,bandwidth,reference=reference)
-        })
-        z[[ib]] = z[[1]]*(bandwidth*dpixel)^2
-        if (bandwidth>0) {
-          k = EBImage::makeBrush(2*ceiling(3*bandwidth)+1,shape='gaussian',sigma=bandwidth)
-          k = k/sum(k)
-          z[[iq]] = smooth.class(g[,,iq],bandwidth,k^2,reference=reference)
-        } else z[[iq]] = g[,,iq]
-        z
-      }
-      add.moments = function(sel, bandwidth, reference, density=NULL) {
-        if (masked) grids = moment.grid.masked(sel)
-        z = smooth.moments(if (masked) grids$full else moment.grid(sel),bandwidth,reference,density)
-        for (j in seq_along(moment.names)) moments[[j]] <<- moments[[j]]+z[[j]]
-        if (masked && grids$any) {
-          z = smooth.moments(grids$selected,bandwidth,reference)
-          for (j in seq_along(moment.names)) moments.masked[[j]] <<- moments.masked[[j]]+z[[j]]
-        }
-      }
-    }
 
     # determine allowed smoothing range in pixel
     sd.min = max(0,sigma.min/dpixel) # [pixel]
@@ -622,200 +598,422 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       }
     }
 
-    if (algorithm%in%c('histogram','gaussian')) {
-
-      field = if (is.null(cells)) griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field else kde2BaseGrid(cells,ww,nr,nc,FALSE,1)$mass/area
-      # Global effective surface density, measured over the same window as the cropped sample.
-      bandwidth = 0
-      if (algorithm=='gaussian' && smoothing>0) {
-        N.eff = npoints
-        if (!is.null(w)) {
-          scale = max(w)
-          if (scale>0) {
-            ws = w/scale
-            N.eff = sum(ws)^2/sum(ws^2)
-          } else N.eff = 0
+    if (transport) {
+      # Use the density map for backend selection, not the signed moment maps.
+      # Q uses squared kernel coefficients, without renormalizing them.
+      # B uses the actual quantized bandwidth, in coordinate units.
+      smooth.moments = function(g, bandwidth, reference, density=NULL) {
+        z = lapply(seq_len(nm-2L),function(j) {
+          a = g[,,j]
+          if (j==1 && !is.null(density) && identical(a,reference)) return(density)
+          if (all(a==0)) return(a)
+          smooth.class(a,bandwidth,reference=reference)
+        })
+        z[[ib]] = z[[1]]*(bandwidth*dpixel)^2
+        if (bandwidth>0) {
+          k = EBImage::makeBrush(2*ceiling(3*bandwidth)+1,shape='gaussian',sigma=bandwidth)
+          k = k/sum(k)
+          z[[iq]] = smooth.class(g[,,iq],bandwidth,k^2,reference=reference)
+        } else z[[iq]] = g[,,iq]
+        z
+      }
+      add.gridded.moments = function(g, gm, bandwidth, reference, density=NULL) {
+        z = smooth.moments(g,bandwidth,reference,density)
+        for (j in seq_len(nm)) moments[[j]] <<- moments[[j]]+z[[j]]
+        if (masked) {
+          z = smooth.moments(gm,bandwidth,reference)
+          for (j in seq_len(nm)) moments.masked[[j]] <<- moments.masked[[j]]+z[[j]]
         }
-        if (N.eff>0) bandwidth = lim(3.5*smoothing*sqrt(nr*as.double(nc)*area*neff/(pi*N.eff))/dpixel,sd.min,sd.max)
       }
-      if (transport) {
-        reference = field
-        density = smooth.class(field,bandwidth)
-        add.moments(seq_len(npoints),bandwidth,reference,density)
-        field = density
+      select.moments = function(g, sel) {
+        a = array(0,dim(g))
+        for (j in seq_len(nm)) a[,,j][sel] = g[,,j][sel]
+        a
       }
-      if (!transport && algorithm=='gaussian' & smoothing>0) {
-        field = smooth.class(field,bandwidth)
+    }
+
+    if (grid.transport) {
+
+      # Aggregate original (unmasked) mass and effective-count grids, and
+      # full/masked transport moments. All work arrays are grid- or chunk-sized.
+      count = mass.grid = m = q = matrix(0,nr,nc)
+      g = array(0,c(nr,nc,nm))
+      gm = if (masked) array(0,c(nr,nc,nm)) else NULL
+      unequal = !is.null(w) && w.min!=w.max
+      effective = !is.null(w) && (algorithm=='regional' || (algorithm=='local' && unequal))
+      w.scale = if (is.null(w) || w.max==0) 1 else w.max
+      sw = sw2 = 0
+      first.cells = integer(0)
+      seen = logical(nr*nc)
+      same.cells = all.cells
+      density.grid = function(xx, ww=NULL, type='density') {
+        griddata(xx,w=ww,n=c(nr,nc),min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type=type)$field
       }
 
-    } else if (algorithm=='local') {
+      for (start in starts) {
+        ch = read.chunk(start,TRUE)
+        if (!nrow(ch$x)) next
+        wc = if (is.null(ch$w)) numeric(0) else as.numeric(ch$w)
+        if (all.cells) {
+          base = kde2BaseGrid(ch$cells,wc,nr,nc,effective,w.scale)
+          mass.grid = mass.grid+base$mass
+          count = count+base$count
+          if (effective) { m = m+base$m; q = q+base$q }
+        } else {
+          # Preserve the original griddata edge convention; fixed-grid
+          # unsmoothed counts and density are additive across chunks.
+          mass.grid = mass.grid+density.grid(ch$x,ch$w)
+          if (algorithm %in% c('local','regional'))
+            count = count+density.grid(ch$x,type='counts')
+          if (effective) {
+            ws = wc/w.scale
+            m = m+density.grid(ch$x,ws)
+            q = q+density.grid(ch$x,ws^2)
+          }
+        }
+        if (algorithm=='gaussian' && !is.null(w) && w.max>0) {
+          ws = wc/w.scale
+          sw = sw+sum(ws)
+          sw2 = sw2+sum(ws^2)
+        }
+        z = kde2MomentGridRaw(ch$x,wc,ch$v,scalar,NULL,ch$mask,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
+        g = g+z$full
+        if (masked) gm = gm+z$selected
+        if (algorithm=='regional') {
+          # Class order in the original implementation is the first
+          # occurrence in particle order, including zero-weight particles.
+          mc = kde2MomentCells(ch$x,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
+          if (same.cells && any(mc!=ch$cells+1L)) same.cells = FALSE
+          u = unique(mc)
+          u = u[!seen[u]]
+          first.cells = c(first.cells,u)
+          seen[u] = TRUE
+        }
+      }
+      rm(ch,z)
+      map = if (all.cells) mass.grid/area else mass.grid
 
-      if (!is.null(cells)) {
-        unequal = !is.null(w) && any(w!=w[1])
-        grids.base = kde2BaseGrid(cells,ww,nr,nc,unequal,if (unequal) max(w) else 1)
-        count = grids.base$count
-        map = grids.base$mass/area
+      if (algorithm %in% c('histogram','gaussian')) {
+
+        bandwidth = 0
+        if (algorithm=='gaussian' && smoothing>0) {
+          N.eff = if (is.null(w)) npoints else if (sw2>0) sw^2/sw2 else 0
+          if (N.eff>0) bandwidth = lim(3.5*smoothing*sqrt(nr*as.double(nc)*area*neff/(pi*N.eff))/dpixel,sd.min,sd.max)
+        }
+        field = smooth.class(map,bandwidth)
+        add.gridded.moments(g,gm,bandwidth,map,field)
+
+      } else if (algorithm=='local') {
+
         if (unequal) {
-          m = grids.base$m/area; q = grids.base$q/area
+          if (all.cells) { m = m/area; q = q/area }
           occupied = q>0
           count[occupied] = pmax(1,(m[occupied]/sqrt(q[occupied]))^2*dpixel^2)
         }
-      } else {
-        # grid data onto embedding frame
-        count = griddata(rbind(x[,1:2]),n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='counts')$field
-        map = griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
-
-        # For unequal weights, replace the ordinary particle count with the effective count.
-        # map is a density, so both weighted grids have the same pixel-area conversion.
-        # N_eff = (sum(w))^2 / sum(w^2). Rescale weights first to avoid squaring large values.
-        # Keep the original unweighted path exactly as it was, including its runtime.
-        if (!is.null(w) && any(w != w[1])) {
-          w.scale = max(w)
-          if (w.scale > 0) {
-            ws = w/w.scale
-            m = griddata(rbind(x[,1:2]),w=ws,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
-            q = griddata(rbind(x[,1:2]),w=ws^2,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
-            occupied = q > 0
-            count[occupied] = pmax(1,(m[occupied]/sqrt(q[occupied]))^2*dpixel^2)
-          }
-        }
-      }
-
-      # Quantize the source-pixel bandwidths on the shared logarithmic grid.
-      occupied = which(map>0)
-      bins = bandwidth.class(3.5*sqrt(neff/pi)/sqrt(count[occupied]))
-      field = matrix(0,nrow(map),ncol(map))
-      if (transport) {
-        if (masked) {
-          grids = moment.grid.masked(seq_len(npoints))
-          g = grids$full
-          gm = grids$selected
-          rm(grids)
-        } else g = moment.grid(seq_len(npoints))
-      }
-      # Reuse the existing compiled class convolution backend. No changes to
-      # the legacy C++ stamping interface are required.
-      for (i in unique(bins)) {
-        sel = occupied[bins==i]
-        bandwidth = class.bandwidth(i)
-        reference = matrix(0,nrow(map),ncol(map))
-        reference[sel] = map[sel]
-        density = smooth.class(reference,bandwidth)
-        field = field+density
-        if (transport) {
-          class.moments = function(g) {
-            a = array(0,dim(g))
-            for (j in seq_len(nm)) a[,,j][sel] = g[,,j][sel]
-            smooth.moments(a,bandwidth,reference,density)
-          }
-          z = class.moments(g)
-          for (j in seq_len(nm)) moments[[j]] = moments[[j]]+z[[j]]
-          if (masked) {
-            z = class.moments(gm)
-            for (j in seq_len(nm)) moments.masked[[j]] = moments.masked[[j]]+z[[j]]
-          }
-        }
-      }
-
-    } else if (algorithm%in%c('knn','manual','regional')) {
-
-      direct.classes = FALSE
-
-      if (algorithm=='knn') {
-
-        # parameters fixed by developer
-        smoothing.scaling = ifelse(dim(x)[2]==2,3.5,1.6) # overall linear smoothing factor
-        k = min(npoints-1,max(0,round(neff)-1)) # exclude the query particle
-
-        # determine smoothing kernel size for each particle (in bins)
-        if (k<1) {
-          nn = if (npoints==1) dpixel else 0
-        } else {
-          nn = naboParallel(x,k,nthreads)$distance
-        }
-        if (scalar && length(nn)==1L && npoints>1L) nn = rep(nn,npoints)
-        nn = nn/dpixel # distance to the kth other particle, in pixels
-        idist = bandwidth.class(nn*smoothing.scaling)
-
-      } else if (algorithm=='regional') {
-
-        # Build mass and squared-weight grids in the existing embedding frame.
-        # Convert density to mass per pixel; rescale weights to avoid overflow.
-        # The kth other particle excludes the query particle, whereas the centred square includes it.
-        # Use the same small neighbour count as knn, plus the source particle.
-        if (!is.finite(smoothing) || smoothing<=0) stop('regional requires positive finite smoothing')
-        if (!is.null(cells)) {
-          grids.base = kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (is.null(w) || max(w)==0) 1 else max(w))
-          if (is.null(w)) { m = grids.base$count; q = m } else {
-            m = grids.base$m/area*dpixel^2; q = grids.base$q/area*dpixel^2
-          }
-        } else if (is.null(w)) {
-          m = griddata(x[,1:2,drop=FALSE],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='counts')$field
-          q = m
-        } else {
-          ws = if (max(w)>0) w/max(w) else w
-          m = griddata(x[,1:2,drop=FALSE],w=ws,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field*dpixel^2
-          q = griddata(x[,1:2,drop=FALSE],w=ws^2,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field*dpixel^2
-        }
-
-        # Find the first centred neighbourhood reaching the target effective count.
-        # Bandwidths returned by C++ are in pixels, before the smoothing multiplier.
-        # The C++ estimator returns r/sqrt(pi); multiply by 2 to obtain the
-        # equal-area circular radius and by 3.5 to match 2D knn. Limit the
-        # search radius accordingly, rather than searching to the final kernel width.
-        bw = if (sd.max==0) matrix(0,nrow(m),ncol(m)) else 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
-        # Assign each particle the bandwidth of its source pixel. Match the regular
-        # embedding grid, including points exactly on the upper boundary.
-        if (!is.null(cells) && all(delta==dpixel)) {
-          cell.class = bandwidth.class(bw)
-          direct.classes = !transport && all(is.finite(cell.class)) && (is.null(w) || all(is.finite(w)))
-          if (!direct.classes) idist = cell.class[cells+1L]
-        } else {
-          ix = pmax(1,pmin(nrow(m),floor((x[,1]-xlim.frame[1])/dpixel)+1))
-          iy = pmax(1,pmin(ncol(m),floor((x[,2]-ylim.frame[1])/dpixel)+1))
-          idist = bandwidth.class(bw[cbind(ix,iy)])
+        occupied = which(map>0)
+        bins = bandwidth.class(3.5*sqrt(neff/pi)/sqrt(count[occupied]))
+        field = matrix(0,nr,nc)
+        for (i in unique(bins)) {
+          sel = occupied[bins==i]
+          bandwidth = class.bandwidth(i)
+          reference = matrix(0,nr,nc)
+          reference[sel] = map[sel]
+          density = smooth.class(reference,bandwidth)
+          field = field+density
+          add.gridded.moments(select.moments(g,sel),if (masked) select.moments(gm,sel) else NULL,bandwidth,reference,density)
         }
 
       } else {
 
-        if (is.null(sigma)) stop('sigma N-vector must be provided for manual algorithm')
-        if (any(!is.finite(sigma) | sigma<0)) stop('sigma must be finite and non-negative.')
-        idist = bandwidth.class(sigma/dpixel)
-
-      }
-
-      # smooth particles from smallest to largest kernel
-      field = array(0,c(nx,ny)+2*h)
-      if (direct.classes) {
-        # Preserve first-particle class order, including zero-weight particles.
-        classes = kde2AdaptiveClassOrder(cells,cell.class)
-        class.grids = selections = NULL
-      } else {
-        classes = unique(idist)
-        group = match(idist,classes)
-        # Cap temporary dense class grids at 128 MiB.
-        class.grids = if (!is.null(cells) && !anyNA(group) && as.double(nr)*nc*length(classes)*8 <= 128*1024^2) kde2ClassGrids(cells,group,ww,nr,nc,length(classes)) else NULL
-        selections = if (transport || is.null(class.grids)) split(seq_len(npoints),factor(group,levels=seq_along(classes))) else NULL
-      }
-      for (j in seq_along(classes)) {
-        i = classes[j]
-        sel = if (!is.null(selections)) selections[[j]] else NULL
-        if (direct.classes) {
-          g = list(field=kde2AdaptiveClassGrid(grids.base$mass,cell.class,i,area))
+        # Regional bandwidths depend only on source-pixel mass and squared
+        # mass, so the same bandwidth class applies to every particle in a cell.
+        if (is.null(w)) {
+          m = q = count
+        } else if (all.cells) {
+          m = m/area*dpixel^2
+          q = q/area*dpixel^2
         } else {
-          g = if (!is.null(class.grids)) list(field=class.grids[[j]]/area) else griddata(x[sel,1:2,drop=FALSE],w=w[sel],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')
+          m = m*dpixel^2
+          q = q*dpixel^2
         }
-        sigma = class.bandwidth(i)
-        density = smooth.class(g$field,sigma)
-        if (transport) add.moments(sel,sigma,g$field,density)
-        field = field+density
+        bw = if (sd.max==0) matrix(0,nr,nc) else 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
+        cell.class = bandwidth.class(bw)
+        classes = unique(cell.class[first.cells])
+        field = matrix(0,nr,nc)
+
+        # Ordinarily, density and moment cell indices agree, so every class
+        # is just a subset of the already-binned grids. If the legacy edge
+        # guard was triggered or the two cell conventions disagree, re-bin
+        # density by class in bounded chunks, preserving the legacy geometry.
+        # Cap the extra class grids at 128 MiB (at least one class per batch).
+        batch.size = if (same.cells) length(classes) else max(1,min(length(classes),floor(128*1024^2/(8*as.double(nr)*nc))))
+        for (first in seq.int(1,length(classes),by=batch.size)) {
+          batch = classes[seq.int(first,min(length(classes),first+batch.size-1))]
+          if (!same.cells) {
+            class.fields = lapply(batch,function(i) matrix(0,nr,nc))
+            for (start in starts) {
+              ch = read.chunk(start)
+              if (!nrow(ch$x)) next
+              mc = kde2MomentCells(ch$x,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
+              cl = cell.class[mc]
+              for (j in which(batch %in% unique(cl))) {
+                sel = which(cl==batch[j])
+                wc = if (is.null(ch$w)) NULL else ch$w[sel]
+                a = if (all.cells) {
+                  kde2BaseGrid(ch$cells[sel],if (is.null(wc)) numeric(0) else as.numeric(wc),nr,nc,FALSE,1)$mass/area
+                } else density.grid(ch$x[sel,,drop=FALSE],wc)
+                class.fields[[j]] = class.fields[[j]]+a
+              }
+            }
+          }
+          for (j in seq_along(batch)) {
+            i = batch[j]
+            sel = which(cell.class==i)
+            if (same.cells) {
+              reference = matrix(0,nr,nc)
+              reference[sel] = map[sel]
+            } else reference = class.fields[[j]]
+            bandwidth = class.bandwidth(i)
+            density = smooth.class(reference,bandwidth)
+            field = field+density
+            add.gridded.moments(select.moments(g,sel),if (masked) select.moments(gm,sel) else NULL,bandwidth,reference,density)
+          }
+        }
       }
 
     } else {
 
-      stop('Invalid algorithm.')
 
-    }
+      # These density paths need only cell indices, not a copy of x.
+      if (!(fused && !is.null(cells) && !transport && algorithm %in% c("histogram","gaussian","local"))) x = x[s,,drop=FALSE]
+      if (!is.null(w)) w = w[s]
+      if (!is.null(sigma)) sigma = sigma[s]
+
+      # Shared source indices for density gridding. Preserve the original
+      # griddata path for edge cases and unusually large grids.
+      nr = nx+2*h; nc = ny+2*h
+      delta = c(diff(xlim.frame)/nr,diff(ylim.frame)/nc)
+      area = prod(delta)
+      if (!fused) cells = if (as.double(nr)*nc < .Machine$integer.max) kde2Cells(x,xlim.frame[1],ylim.frame[1],delta[1],delta[2],nr,nc) else NULL
+      ww = if (is.null(w)) numeric(0) else as.numeric(w)
+      if (transport) {
+        # Crop aligned inputs for individual-bandwidth algorithms or the
+        # generic fallback. Moments themselves are accumulated in C++.
+        v = if (scalar) v[s] else v[s,,drop=FALSE]
+        if (masked) vmask = vmask[s]
+        moment.grid = function(sel) {
+          kde2MomentGridRaw(x,ww,v,scalar,sel,NULL,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)$full
+        }
+        moment.grid.masked = function(sel) {
+          kde2MomentGridRaw(x,ww,v,scalar,sel,vmask,xlim.frame[1],ylim.frame[1],dpixel,nr,nc)
+        }
+        add.moments = function(sel, bandwidth, reference, density=NULL) {
+          if (masked) grids = moment.grid.masked(sel)
+          z = smooth.moments(if (masked) grids$full else moment.grid(sel),bandwidth,reference,density)
+          for (j in seq_along(moment.names)) moments[[j]] <<- moments[[j]]+z[[j]]
+          if (masked && grids$any) {
+            z = smooth.moments(grids$selected,bandwidth,reference)
+            for (j in seq_along(moment.names)) moments.masked[[j]] <<- moments.masked[[j]]+z[[j]]
+          }
+        }
+      }
+
+      if (algorithm%in%c('histogram','gaussian')) {
+
+        field = if (is.null(cells)) griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field else kde2BaseGrid(cells,ww,nr,nc,FALSE,1)$mass/area
+        # Global effective surface density, measured over the same window as the cropped sample.
+        bandwidth = 0
+        if (algorithm=='gaussian' && smoothing>0) {
+          N.eff = npoints
+          if (!is.null(w)) {
+            scale = max(w)
+            if (scale>0) {
+              ws = w/scale
+              N.eff = sum(ws)^2/sum(ws^2)
+            } else N.eff = 0
+          }
+          if (N.eff>0) bandwidth = lim(3.5*smoothing*sqrt(nr*as.double(nc)*area*neff/(pi*N.eff))/dpixel,sd.min,sd.max)
+        }
+        if (transport) {
+          reference = field
+          density = smooth.class(field,bandwidth)
+          add.moments(seq_len(npoints),bandwidth,reference,density)
+          field = density
+        }
+        if (!transport && algorithm=='gaussian' & smoothing>0) {
+          field = smooth.class(field,bandwidth)
+        }
+
+      } else if (algorithm=='local') {
+
+        if (!is.null(cells)) {
+          unequal = !is.null(w) && any(w!=w[1])
+          grids.base = kde2BaseGrid(cells,ww,nr,nc,unequal,if (unequal) max(w) else 1)
+          count = grids.base$count
+          map = grids.base$mass/area
+          if (unequal) {
+            m = grids.base$m/area; q = grids.base$q/area
+            occupied = q>0
+            count[occupied] = pmax(1,(m[occupied]/sqrt(q[occupied]))^2*dpixel^2)
+          }
+        } else {
+          # grid data onto embedding frame
+          count = griddata(rbind(x[,1:2]),n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='counts')$field
+          map = griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
+
+          # For unequal weights, replace the ordinary particle count with the effective count.
+          # map is a density, so both weighted grids have the same pixel-area conversion.
+          # N_eff = (sum(w))^2 / sum(w^2). Rescale weights first to avoid squaring large values.
+          # Keep the original unweighted path exactly as it was, including its runtime.
+          if (!is.null(w) && any(w != w[1])) {
+            w.scale = max(w)
+            if (w.scale > 0) {
+              ws = w/w.scale
+              m = griddata(rbind(x[,1:2]),w=ws,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
+              q = griddata(rbind(x[,1:2]),w=ws^2,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
+              occupied = q > 0
+              count[occupied] = pmax(1,(m[occupied]/sqrt(q[occupied]))^2*dpixel^2)
+            }
+          }
+        }
+
+        # Quantize the source-pixel bandwidths on the shared logarithmic grid.
+        occupied = which(map>0)
+        bins = bandwidth.class(3.5*sqrt(neff/pi)/sqrt(count[occupied]))
+        field = matrix(0,nrow(map),ncol(map))
+        if (transport) {
+          if (masked) {
+            grids = moment.grid.masked(seq_len(npoints))
+            g = grids$full
+            gm = grids$selected
+            rm(grids)
+          } else g = moment.grid(seq_len(npoints))
+        }
+        # Reuse the existing compiled class convolution backend. No changes to
+        # the legacy C++ stamping interface are required.
+        for (i in unique(bins)) {
+          sel = occupied[bins==i]
+          bandwidth = class.bandwidth(i)
+          reference = matrix(0,nrow(map),ncol(map))
+          reference[sel] = map[sel]
+          density = smooth.class(reference,bandwidth)
+          field = field+density
+          if (transport) {
+            class.moments = function(g) {
+              a = array(0,dim(g))
+              for (j in seq_len(nm)) a[,,j][sel] = g[,,j][sel]
+              smooth.moments(a,bandwidth,reference,density)
+            }
+            z = class.moments(g)
+            for (j in seq_len(nm)) moments[[j]] = moments[[j]]+z[[j]]
+            if (masked) {
+              z = class.moments(gm)
+              for (j in seq_len(nm)) moments.masked[[j]] = moments.masked[[j]]+z[[j]]
+            }
+          }
+        }
+
+      } else if (algorithm%in%c('knn','manual','regional')) {
+
+        direct.classes = FALSE
+
+        if (algorithm=='knn') {
+
+          # parameters fixed by developer
+          smoothing.scaling = ifelse(dim(x)[2]==2,3.5,1.6) # overall linear smoothing factor
+          k = min(npoints-1,max(0,round(neff)-1)) # exclude the query particle
+
+          # determine smoothing kernel size for each particle (in bins)
+          if (k<1) {
+            nn = if (npoints==1) dpixel else 0
+          } else {
+            nn = naboParallel(x,k,nthreads)$distance
+          }
+          if (scalar && length(nn)==1L && npoints>1L) nn = rep(nn,npoints)
+          nn = nn/dpixel # distance to the kth other particle, in pixels
+          idist = bandwidth.class(nn*smoothing.scaling)
+
+        } else if (algorithm=='regional') {
+
+          # Build mass and squared-weight grids in the existing embedding frame.
+          # Convert density to mass per pixel; rescale weights to avoid overflow.
+          # The kth other particle excludes the query particle, whereas the centred square includes it.
+          # Use the same small neighbour count as knn, plus the source particle.
+          if (!is.finite(smoothing) || smoothing<=0) stop('regional requires positive finite smoothing')
+          if (!is.null(cells)) {
+            grids.base = kde2BaseGrid(cells,ww,nr,nc,!is.null(w),if (is.null(w) || max(w)==0) 1 else max(w))
+            if (is.null(w)) { m = grids.base$count; q = m } else {
+              m = grids.base$m/area*dpixel^2; q = grids.base$q/area*dpixel^2
+            }
+          } else if (is.null(w)) {
+            m = griddata(x[,1:2,drop=FALSE],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='counts')$field
+            q = m
+          } else {
+            ws = if (max(w)>0) w/max(w) else w
+            m = griddata(x[,1:2,drop=FALSE],w=ws,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field*dpixel^2
+            q = griddata(x[,1:2,drop=FALSE],w=ws^2,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field*dpixel^2
+          }
+
+          # Find the first centred neighbourhood reaching the target effective count.
+          # Bandwidths returned by C++ are in pixels, before the smoothing multiplier.
+          # The C++ estimator returns r/sqrt(pi); multiply by 2 to obtain the
+          # equal-area circular radius and by 3.5 to match 2D knn. Limit the
+          # search radius accordingly, rather than searching to the final kernel width.
+          bw = if (sd.max==0) matrix(0,nrow(m),ncol(m)) else 7*kde2adaptiveBandwidth(m,q,neff,sd.max/(7*smoothing),nthreads)
+          # Assign each particle the bandwidth of its source pixel. Match the regular
+          # embedding grid, including points exactly on the upper boundary.
+          if (!is.null(cells) && all(delta==dpixel)) {
+            cell.class = bandwidth.class(bw)
+            direct.classes = !transport && all(is.finite(cell.class)) && (is.null(w) || all(is.finite(w)))
+            if (!direct.classes) idist = cell.class[cells+1L]
+          } else {
+            ix = pmax(1,pmin(nrow(m),floor((x[,1]-xlim.frame[1])/dpixel)+1))
+            iy = pmax(1,pmin(ncol(m),floor((x[,2]-ylim.frame[1])/dpixel)+1))
+            idist = bandwidth.class(bw[cbind(ix,iy)])
+          }
+
+        } else {
+
+          if (is.null(sigma)) stop('sigma N-vector must be provided for manual algorithm')
+          if (any(!is.finite(sigma) | sigma<0)) stop('sigma must be finite and non-negative.')
+          idist = bandwidth.class(sigma/dpixel)
+
+        }
+
+        # smooth particles from smallest to largest kernel
+        field = array(0,c(nx,ny)+2*h)
+        if (direct.classes) {
+          # Preserve first-particle class order, including zero-weight particles.
+          classes = kde2AdaptiveClassOrder(cells,cell.class)
+          class.grids = selections = NULL
+        } else {
+          classes = unique(idist)
+          group = match(idist,classes)
+          # Cap temporary dense class grids at 128 MiB.
+          class.grids = if (!is.null(cells) && !anyNA(group) && as.double(nr)*nc*length(classes)*8 <= 128*1024^2) kde2ClassGrids(cells,group,ww,nr,nc,length(classes)) else NULL
+          selections = if (transport || is.null(class.grids)) split(seq_len(npoints),factor(group,levels=seq_along(classes))) else NULL
+        }
+        for (j in seq_along(classes)) {
+          i = classes[j]
+          sel = if (!is.null(selections)) selections[[j]] else NULL
+          if (direct.classes) {
+            g = list(field=kde2AdaptiveClassGrid(grids.base$mass,cell.class,i,area))
+          } else {
+            g = if (!is.null(class.grids)) list(field=class.grids[[j]]/area) else griddata(x[sel,1:2,drop=FALSE],w=w[sel],n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')
+          }
+          sigma = class.bandwidth(i)
+          density = smooth.class(g$field,sigma)
+          if (transport) add.moments(sel,sigma,g$field,density)
+          field = field+density
+        }
+
+      } else {
+
+        stop('Invalid algorithm.')
+
+      }
+
+    } # end legacy particle-level path
 
     # remove very small negatives due to floating point inaccuracies
     if (is.null(w) || all(w>=0)) field[field<0] = 0

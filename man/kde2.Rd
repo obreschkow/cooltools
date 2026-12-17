@@ -158,6 +158,8 @@ For weighted particles, the effective particle count within a neighbourhood is d
 
 This quantity equals the ordinary particle count for equal weights and decreases with increasing inequality of the weights. It is invariant under a common rescaling of all weights.
 
+Grid-based transport (histogram, gaussian, local and regional) bins bounded chunks
+of the input before smoothing. No particle-length matrix of transport moments is constructed.
 Gaussian, local and regional estimate bandwidths using only the first two coordinates; knn uses all input dimensions. All algorithms return a two-dimensional density field.
 
 Gaussian, local and regional share a common smoothing principle: the bandwidth is proportional to the radius of a circle containing the target effective population at the estimated surface density. They differ in the spatial scale on which that density is estimated.

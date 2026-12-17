@@ -1,4 +1,7 @@
 #include <Rcpp.h>
+#include <algorithm>
+#include <cmath>
+#include <vector>
 #include <unordered_set>
 #include <RcppParallel.h>
 // [[Rcpp::depends(RcppParallel)]]
@@ -373,4 +376,82 @@ List kde2SelectCells(NumericMatrix x, double xmin, double xmax, double ymin, dou
     ++j;
   }
   return List::create(_["s"]=s,_["cells"]=valid ? static_cast<SEXP>(cells) : R_NilValue);
+}
+
+// The moment cell convention deliberately matches momentGridImpl (dx on
+// both axes), not the potentially slightly different density-grid spacing.
+// [[Rcpp::export]]
+IntegerVector kde2MomentCells(NumericMatrix x, double xmin, double ymin,
+                              double dx, int nr, int nc) {
+  IntegerVector cell(x.nrow());
+  for (int i=0;i<x.nrow();++i) {
+    const int ix=std::max(0,std::min(nr-1,static_cast<int>(std::floor((x(i,0)-xmin)/dx))));
+    const int iy=std::max(0,std::min(nc-1,static_cast<int>(std::floor((x(i,1)-ymin)/dx))));
+    cell[i]=ix+nr*iy+1;
+  }
+  return cell;
+}
+
+// Deposit the scalar/vector moments directly, without forming any N-by-nm
+// matrix. A null selection means all rows; a null mask means full moments only.
+// In the grid-based algorithms this receives bounded chunks of the input.
+// [[Rcpp::export]]
+List kde2MomentGridRaw(NumericMatrix x, NumericVector w, NumericVector v,
+                       bool scalar, Nullable<IntegerVector> sel,
+                       Nullable<LogicalVector> mask, double xmin, double ymin,
+                       double dx, int nr, int nc) {
+  const R_xlen_t N=x.nrow(), G=static_cast<R_xlen_t>(nr)*nc;
+  const int nm=scalar ? 5 : 9;
+  const bool subset=sel.isNotNull(), masked=mask.isNotNull();
+  IntegerVector rows;
+  LogicalVector selected;
+  if (subset) rows=IntegerVector(sel.get());
+  if (masked) selected=LogicalVector(mask.get());
+  if (x.ncol()<2 || nr<1 || nc<1 || !std::isfinite(dx) || dx<=0 ||
+      (w.size()!=0 && w.size()!=N) || v.size()!=N*(scalar ? 1 : 2) ||
+      (masked && selected.size()!=N)) stop("Invalid moment grid inputs");
+  NumericVector full(G*nm), partial(masked ? G*nm : 0);
+  full.attr("dim")=IntegerVector::create(nr,nc,nm);
+  if (masked) partial.attr("dim")=IntegerVector::create(nr,nc,nm);
+  const double *a=x.begin(), *b=a+N, *u=v.begin(), *vv=scalar ? nullptr : u+N;
+  const double *weight=w.size() ? w.begin() : nullptr;
+  const int *r=subset ? rows.begin() : nullptr, *m=masked ? selected.begin() : nullptr;
+  double *f=full.begin(), *p=partial.begin();
+  const double area=dx*dx, invarea=1/area;
+  bool any=false;
+  const R_xlen_t K=subset ? rows.size() : N;
+  for (R_xlen_t k=0;k<K;++k) {
+    if ((k & 1048575)==0) checkUserInterrupt();
+    const R_xlen_t i=subset ? static_cast<R_xlen_t>(r[k])-1 : k;
+    if (i<0 || i>=N) stop("Invalid moment selection");
+    const bool keep=masked && m[i]==TRUE;
+    any=any || keep;
+    const double vx=u[i], vy=scalar ? 0 : vv[i];
+    if (!std::isfinite(vx) || !std::isfinite(vy)) continue;
+    const double mass=weight ? weight[i] : 1.;
+    const int ix=std::max(0,std::min(nr-1,static_cast<int>(std::floor((a[i]-xmin)/dx))));
+    const int iy=std::max(0,std::min(nc-1,static_cast<int>(std::floor((b[i]-ymin)/dx))));
+    const R_xlen_t cell=ix+static_cast<R_xlen_t>(nr)*iy;
+    double z[9];
+    z[0]=mass;
+    z[1]=mass*vx;
+    if (scalar) {
+      z[2]=mass*(vx*vx);
+    } else {
+      const double speed=std::sqrt(vx*vx+vy*vy);
+      z[2]=mass*vy; z[3]=mass*speed;
+      z[4]=mass*(speed>0 ? vx/speed : vx);
+      z[5]=mass*(speed>0 ? vy/speed : vy);
+      z[6]=mass*(speed*speed);
+    }
+    z[nm-2]=mass;
+    z[nm-1]=mass*mass/area;
+    for (int j=0;j<nm;++j) {
+      const R_xlen_t index=cell+G*j;
+      const double value=z[j]*invarea;
+      f[index]+=value;
+      if (keep) p[index]+=value;
+    }
+  }
+  return List::create(_["full"]=full,_["selected"]=partial,_["any"]=any);
 }
