@@ -89,3 +89,31 @@ weight extrema coincide. Eight threads 77 to 44 ms, reverse repeat
 84 to 43 (equalP39 in 39 then 38 order). Peak R unchanged, RSS up 4 to
 16 MiB. Four threads use the same path at 10M as before. 96 additional
 checks passed including non-integer constant weights and zero weights.
+
+## 40. Concurrent Gaussian reduction (rejected)
+
+Run the ordered weight accumulator as one extra routing task within
+the same concurrency limit. 4/8 threads slowed 46/40 to 77/72 ms in
+paired runs. Manual vector RSS hit 609 MiB. Retain the previous build
+and the separate ordered accumulation stage.
+
+## Final checks
+
+Run parallel-report.R 39 for PARALLEL-40.md. gridFinalP compares
+30b then 39, scaleFinalP compares 39 then 30b. Reverse files swap
+order. At 100M the local speedup was 1.13x and 1.16x on reversal,
+less than the 1.52x in cycle 31. At 10M regional four threads
+72 to 76 ms tied at 76 on reversal. Local four threads 67 to 68
+reversed 69 to 68. Eight threads regional 70 to 60 repeated 72
+to 60. Local eight threads 70 to 66 repeated 68 to 66.
+The 240 regression checks, 72 parallel checks, 96 additional
+comparisons, 16 histogram routing checks and 12 original 10M
+hash comparisons passed. No final 48-case peak exceeded the cap.
+The original suite runs at one thread. Supplemental threaded results
+compare against 7b46ddb at matching concurrency. No 7179c4d threaded
+baseline is assumed. Recheck CSV files prefix rows with build IDs.
+
+The single-thread histogram scalar recheck tied near 9.3 ms, though
+RSS varied (405/420 vs 385/382 MiB at the same R peak). The transport
+implementation is unchanged. Serial local density at 10M ranged
+72–73 ms vs 71–77 ms. Keep monitoring process peaks across fresh runs.
