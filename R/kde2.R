@@ -610,6 +610,8 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
       idist.min = min(idist.max,round(sub*log2(max(0.1,sd.min/smoothing))))
       zero.class = idist.min-1
       bandwidth.class = function(bw) {
+        if (!transport && is.double(bw) && is.finite(idist.max) && is.finite(idist.min))
+          return(kde2BandwidthClasses(bw,sub,idist.min,idist.max,sd.min==0,sd.max==0))
         i = pmax(pmin(round(sub*log2(pmax(0.1,bw))),idist.max),idist.min)
         i[which((bw==0 & sd.min==0) | sd.max==0)] = zero.class
         i

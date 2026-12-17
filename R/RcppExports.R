@@ -101,6 +101,10 @@ kde2WeightSums <- function(w, scale) {
     .Call('_cooltools_kde2WeightSums', PACKAGE = 'cooltools', w, scale)
 }
 
+kde2BandwidthClasses <- function(bw, sub, lower, upper, allowZero, allZero) {
+    .Call('_cooltools_kde2BandwidthClasses', PACKAGE = 'cooltools', bw, sub, lower, upper, allowZero, allZero)
+}
+
 # Register entry points for exported C++ functions
 methods::setLoadAction(function(ns) {
     .Call('_cooltools_RcppExport_registerCCallable', PACKAGE = 'cooltools')

@@ -514,6 +514,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kde2BandwidthClasses
+NumericVector kde2BandwidthClasses(NumericVector bw, double sub, double lower, double upper, bool allowZero, bool allZero);
+RcppExport SEXP _cooltools_kde2BandwidthClasses(SEXP bwSEXP, SEXP subSEXP, SEXP lowerSEXP, SEXP upperSEXP, SEXP allowZeroSEXP, SEXP allZeroSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type bw(bwSEXP);
+    Rcpp::traits::input_parameter< double >::type sub(subSEXP);
+    Rcpp::traits::input_parameter< double >::type lower(lowerSEXP);
+    Rcpp::traits::input_parameter< double >::type upper(upperSEXP);
+    Rcpp::traits::input_parameter< bool >::type allowZero(allowZeroSEXP);
+    Rcpp::traits::input_parameter< bool >::type allZero(allZeroSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2BandwidthClasses(bw, sub, lower, upper, allowZero, allZero));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _cooltools_RcppExport_validate(const char* sig) { 
@@ -563,6 +579,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2MassGrid", (DL_FUNC) &_cooltools_kde2MassGrid, 4},
     {"_cooltools_kde2BinDensity", (DL_FUNC) &_cooltools_kde2BinDensity, 12},
     {"_cooltools_kde2WeightSums", (DL_FUNC) &_cooltools_kde2WeightSums, 2},
+    {"_cooltools_kde2BandwidthClasses", (DL_FUNC) &_cooltools_kde2BandwidthClasses, 6},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

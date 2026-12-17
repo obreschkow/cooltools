@@ -606,3 +606,21 @@ NumericVector kde2WeightSums(NumericVector w, double scale) {
   }
   return NumericVector::create(double(total),double(squares));
 }
+
+// The R expression starts with pmax(0.1, bw) and returns a flat vector.
+// Retain the same ties-to-even rounding and the separate zero class.
+// [[Rcpp::export]]
+NumericVector kde2BandwidthClasses(NumericVector bw, double sub, double lower,
+                                   double upper, bool allowZero, bool allZero) {
+  NumericVector out=no_init(bw.size());
+  for (R_xlen_t i=0; i<bw.size(); ++i) {
+    const double b=bw[i];
+    if (std::isnan(b)) out[i]=b;
+    else if (allZero || (allowZero && b==0)) out[i]=lower-1;
+    else {
+      const double level=std::nearbyint(sub*std::log2(std::max(.1,b)));
+      out[i]=std::max(lower,std::min(upper,level));
+    }
+  }
+  return out;
+}

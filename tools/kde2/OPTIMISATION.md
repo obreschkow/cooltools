@@ -204,3 +204,12 @@ Identical output digests and R heaps at one and four threads. Column order
 in unweighted*.csv is algorithm, threads, digest, seconds, heap and RSS MiB,
 then five raw timings in seconds. Single-thread histogram 33.6 vs 35.1 ms
 needs rechecking alongside the final build.
+
+### 12. Adaptive bandwidth quantisation (accepted)
+
+adaptive11.txt showed pmin/pmax, log2 and which allocating overlapping
+vectors. Quantise double density bandwidths into a single vector. Six
+rounding tests including half-step neighbours passed, as did the previous
+184 checks. Paired 1M regional 43.7 to 38.3 ms and manual 87.1 to 77.6 ms.
+KNN near neutral. Local varied (195 to 223 ms in the main 10M sweep,
+219 to 205 ms in the reverse run). Cumulative peaks below the cap.
