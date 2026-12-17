@@ -490,18 +490,22 @@ NumericMatrix kde2MassGrid(IntegerVector cells, NumericVector w, int nr, int nc)
   return mass;
 }
 
-// Bin fixed-bandwidth density without storing a row and cell per particle.
+// Bin density without storing a row and cell per particle.
 // On ambiguous edges defer to the existing griddata convention.
 // [[Rcpp::export]]
-SEXP kde2FixedMass(NumericMatrix x, NumericVector w, NumericVector xrange,
-                   NumericVector yrange, int nr, int nc, bool requireAll) {
+SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange,
+                   NumericVector yrange, int nr, int nc, bool requireAll,
+                   bool local, bool effective, double scale) {
   const int n=x.nrow();
   if (x.ncol()<2 || (w.size() && w.size()!=n) || xrange.size()!=2 ||
-      yrange.size()!=2 || nr<1 || nc<1) stop("Invalid fixed grid inputs");
+      yrange.size()!=2 || nr<1 || nc<1) stop("Invalid density grid inputs");
   const double xmin=xrange[0], xmax=xrange[1], ymin=yrange[0], ymax=yrange[1];
   const double dx=(xmax-xmin)/nr, dy=(ymax-ymin)/nc;
   const double *a=x.begin(), *b=a+n, *weight=w.size() ? w.begin() : nullptr;
   NumericMatrix mass(nr,nc);
+  NumericMatrix count, m, q;
+  if (local && weight) count=NumericMatrix(nr,nc);
+  if (effective) { m=NumericMatrix(nr,nc); q=NumericMatrix(nr,nc); }
   int kept=0;
   for (int i=0; i<n; ++i) {
     if ((i & 1048575)==0) checkUserInterrupt();
@@ -515,8 +519,15 @@ SEXP kde2FixedMass(NumericMatrix x, NumericVector w, NumericVector xrange,
       return R_NilValue;
     const int ix=std::max(0,std::min(nr-1,int(std::floor(u))));
     const int iy=std::max(0,std::min(nc-1,int(std::floor(v))));
-    mass(ix,iy)+=weight ? weight[i] : 1.;
+    const double value=weight ? weight[i] : 1.;
+    mass(ix,iy)+=value;
+    if (local && weight) count(ix,iy)+=1.;
+    if (effective) {
+      const double z=value/scale;
+      m(ix,iy)+=z; q(ix,iy)+=z*z;
+    }
     ++kept;
   }
-  return List::create(_["mass"]=mass,_["n"]=kept);
+  return List::create(_["mass"]=mass,_["n"]=kept,_["count"]=weight ? count : mass,
+                      _["m"]=m,_["q"]=q);
 }

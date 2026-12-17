@@ -164,3 +164,12 @@ samples together. Combine these passes into one for dense fixed grids.
 Keep the original edge path and cropped weighted Gaussian bandwidth.
 All 175 checks and 48 cases passed. Paired 10M histogram 84 to 59 ms,
 Gaussian 127 to 105 ms. Peak R heap dropped another 73 MiB on each.
+
+### 8. Local grids (accepted)
+
+Extend the same traversal to accumulate local effective counts. All 175
+checks passed. 10M local fell from 259 to 218 ms (234 repeat), saving
+109 MiB heap and 94 MiB RSS. Paired calls improved 268 to 243 ms.
+The untouched manual vector path exceeded the original RSS by 20.7% once,
+but repeated at 559 MiB (+11.8%) with the same 293.4 MiB heap in both
+runs and cycle 7. Retained both raw sweeps, including the outlier.

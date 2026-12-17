@@ -549,16 +549,19 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     if (npoints>0 && !is.null(w) && !is.finite(w.max)) grid.transport = FALSE
   }
   if (!grid.transport) {
-    # For fixed density the grid is sufficient. Weighted Gaussian bandwidth
-    # needs the selected weights, so fall back if any rows are excluded.
-    fixed = NULL
-    if (fused && !transport && algorithm %in% c("histogram","gaussian") &&
+    # Avoid storing particle indices when the density grid is sufficient.
+    # Fall back if cropping would change the weight scale or bandwidth.
+    binned = NULL
+    if (fused && !transport && algorithm %in% c("histogram","gaussian","local") &&
         (is.null(w) || is.double(w)) && npoints.all >= as.double(nr)*nc) {
-      fixed = kde2FixedMass(x,if (is.null(w)) numeric(0) else w,xlim.frame,ylim.frame,
-                           nr,nc,algorithm=="gaussian" && !is.null(w))
+      local.grid = algorithm=="local"
+      scale = if (local.grid && !is.null(w)) max(w) else 1
+      unequal = local.grid && !is.null(w) && lowest!=scale
+      binned = kde2BinDensity(x,if (is.null(w)) numeric(0) else w,xlim.frame,ylim.frame,
+                              nr,nc,algorithm!="histogram" && !is.null(w),local.grid,unequal,scale)
     }
-    if (!is.null(fixed)) {
-      npoints = fixed$n
+    if (!is.null(binned)) {
+      npoints = binned$n
     } else {
       if (fused) {
         selected = kde2SelectCells(x,xlim.frame[1],xlim.frame[2],ylim.frame[1],ylim.frame[2],delta[1],delta[2],nr,nc)
@@ -805,7 +808,7 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
     } else {
 
 
-      if (is.null(fixed)) {
+      if (is.null(binned)) {
         # Fused selection preserves row order. Avoid full-length copies on
         # density grids when all rows survive, including regional smoothing.
         intact = fused && !transport && npoints==npoints.all
@@ -845,8 +848,8 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
       if (algorithm%in%c('histogram','gaussian')) {
 
-        field = if (!is.null(fixed)) {
-          fixed$mass/area
+        field = if (!is.null(binned)) {
+          binned$mass/area
         } else if (is.null(cells)) {
           griddata(rbind(x[,1:2]),w=w,n=c(nx,ny)+2*h,min=c(xlim.frame[1],ylim.frame[1]),max=c(xlim.frame[2],ylim.frame[2]),type='density')$field
         } else kde2MassGrid(cells,ww,nr,nc)/area
@@ -875,9 +878,13 @@ kde2 = function(x, w=NULL, n=NULL, xlim=NULL, ylim=NULL,
 
       } else if (algorithm=='local') {
 
-        if (!is.null(cells)) {
-          unequal = !is.null(w) && any(w!=w[1])
-          grids.base = kde2BaseGrid(cells,ww,nr,nc,unequal,if (unequal) max(w) else 1)
+        if (!is.null(binned) || !is.null(cells)) {
+          if (!is.null(binned)) {
+            grids.base = binned
+          } else {
+            unequal = !is.null(w) && any(w!=w[1])
+            grids.base = kde2BaseGrid(cells,ww,nr,nc,unequal,if (unequal) max(w) else 1)
+          }
           count = grids.base$count
           map = grids.base$mass/area
           if (unequal) {

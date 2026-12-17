@@ -480,9 +480,9 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// kde2FixedMass
-SEXP kde2FixedMass(NumericMatrix x, NumericVector w, NumericVector xrange, NumericVector yrange, int nr, int nc, bool requireAll);
-RcppExport SEXP _cooltools_kde2FixedMass(SEXP xSEXP, SEXP wSEXP, SEXP xrangeSEXP, SEXP yrangeSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP requireAllSEXP) {
+// kde2BinDensity
+SEXP kde2BinDensity(NumericMatrix x, NumericVector w, NumericVector xrange, NumericVector yrange, int nr, int nc, bool requireAll, bool local, bool effective, double scale);
+RcppExport SEXP _cooltools_kde2BinDensity(SEXP xSEXP, SEXP wSEXP, SEXP xrangeSEXP, SEXP yrangeSEXP, SEXP nrSEXP, SEXP ncSEXP, SEXP requireAllSEXP, SEXP localSEXP, SEXP effectiveSEXP, SEXP scaleSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -493,7 +493,10 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type nr(nrSEXP);
     Rcpp::traits::input_parameter< int >::type nc(ncSEXP);
     Rcpp::traits::input_parameter< bool >::type requireAll(requireAllSEXP);
-    rcpp_result_gen = Rcpp::wrap(kde2FixedMass(x, w, xrange, yrange, nr, nc, requireAll));
+    Rcpp::traits::input_parameter< bool >::type local(localSEXP);
+    Rcpp::traits::input_parameter< bool >::type effective(effectiveSEXP);
+    Rcpp::traits::input_parameter< double >::type scale(scaleSEXP);
+    rcpp_result_gen = Rcpp::wrap(kde2BinDensity(x, w, xrange, yrange, nr, nc, requireAll, local, effective, scale));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -544,7 +547,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cooltools_kde2MomentGridRaw", (DL_FUNC) &_cooltools_kde2MomentGridRaw, 11},
     {"_cooltools_kde2EdgeMass", (DL_FUNC) &_cooltools_kde2EdgeMass, 8},
     {"_cooltools_kde2MassGrid", (DL_FUNC) &_cooltools_kde2MassGrid, 4},
-    {"_cooltools_kde2FixedMass", (DL_FUNC) &_cooltools_kde2FixedMass, 7},
+    {"_cooltools_kde2BinDensity", (DL_FUNC) &_cooltools_kde2BinDensity, 10},
     {"_cooltools_RcppExport_registerCCallable", (DL_FUNC) &_cooltools_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };
